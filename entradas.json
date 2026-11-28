@@ -847,6 +847,25 @@
      "preco": 28
     }
    ]
+  },
+  {
+   "id": "cad-estojo-2026-11-28",
+   "data": "2026-11-28",
+   "fornecedor": "",
+   "nota": "",
+   "descricao": "Cadastro do estojo de análise cloro/pH",
+   "auto": true,
+   "total": 0,
+   "itens": [
+    {
+     "nome": "Estojo de análise de cloro e pH Sanear Brasil",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 0,
+     "custo": 0
+    }
+   ]
   }
  ]
 }
