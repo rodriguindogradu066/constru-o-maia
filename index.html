@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Maia Construção — Sistema</title>
+<title>Maia Piscina e Construção — Sistema</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&display=swap" rel="stylesheet">
 <style>
@@ -117,7 +117,7 @@ hr{border:0;border-top:1px solid var(--bd);margin:12px 0}
 </head>
 <body>
 <header>
-  <div class="brand"><img src="icon-192.png" alt=""><div><b>MAIA</b> <span>CONSTRUÇÃO</span><small id="sub">Sistema da loja</small></div></div>
+  <div class="brand"><img src="icon-192.png" alt=""><div><b>MAIA</b> <span>PISCINA E CONSTRUÇÃO</span><small id="sub">Sistema da loja</small></div></div>
   <button id="lockBtn" class="ghost" data-act="lock" title="Bloquear" hidden>🔒</button>
 </header>
 <main id="view"></main>
@@ -165,7 +165,7 @@ const DB={ db:null,
     return new Promise(res=>{ const tx=this.db.transaction('kv','readwrite'); tx.objectStore('kv').put(JSON.parse(JSON.stringify(v)),k); tx.oncomplete=res; tx.onerror=res; }); }
 };
 const S={ produtos:[], vendas:[], despesas:[], clientes:[], recebimentos:[], orcamentos:[], entradas:[], rascunho:null,
-  config:{loja:'Maia Construção', pin:'', sheetsUrl:'', sheetsToken:'', autoSync:true, ultimaSync:'', estoqueNegativo:true, orcValidade:7, orcPixDesc:0, telefoneLoja:'', endereco:'', orcCondicoes:'Pagamento: Pix, dinheiro, débito ou crédito.\nEntrega: consulte o frete para sua região.\nRetirada na loja sem custo.'} };
+  config:{loja:'Maia Piscina e Construção', pin:'', sheetsUrl:'', sheetsToken:'', autoSync:true, ultimaSync:'', estoqueNegativo:true, orcValidade:7, orcPixDesc:0, telefoneLoja:'', endereco:'', orcCondicoes:'Pagamento: Pix, dinheiro, débito ou crédito.\nEntrega: consulte o frete para sua região.\nRetirada na loja sem custo.'} };
 const KEYS=['produtos','vendas','despesas','clientes','recebimentos','orcamentos','entradas','rascunho','config'];
 async function load(){ await DB.open(); for(const k of KEYS){ const v=await DB.get(k); if(v!==undefined&&v!==null) S[k]= k==='config'?{...S.config,...v}:v; } }
 function save(...keys){ keys.forEach(k=>DB.set(k,S[k])); nuvemSalvar(keys); if(keys.some(k=>k!=='config'&&k!=='rascunho')) scheduleSync(); }
@@ -184,7 +184,7 @@ const CST={venda:{cart:[],descExtra:'',cliente:''},orc:{cart:[],descExtra:'',cli
 const PROTECTED=['inicio','financeiro','mais'];
 const needPin=()=>S.config.pin && !UI.unlocked;
 
-function render(){
+function render(){ if(S.config&&(!S.config.loja||S.config.loja==='Maia Construção')) S.config.loja='Maia Piscina e Construção';
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===UI.tab));
   $('#lockBtn').hidden=!(S.config.pin&&UI.unlocked);
   $('#sub').textContent='Sistema da loja';
@@ -544,7 +544,9 @@ async function orcPdfBlob(o){
   await loadScript(LIB_JSPDF); await loadScript(LIB_AT);
   const {jsPDF}=window.jspdf; const d=new jsPDF({unit:'mm',format:'a4'}); const W=210, c=S.config; const t=s=>String(s).replace(/[\u2013\u2014]/g,'-').replace(/[\u201C\u201D]/g,'"').replace(/[\u2018\u2019]/g,"'").replace(/[^\x00-\xFF\u2022]/g,'');
   d.setFillColor(36,38,41); d.rect(0,0,W,34,'F'); d.setFillColor(240,120,25); d.rect(0,34,W,1.6,'F');
-  const lg=await imgData('logo.png'); if(lg) d.addImage(lg,'PNG',10,5,41,24);
+  const lg=await imgData('logo-icone.png'); if(lg) d.addImage(lg,'PNG',10,6,38,22);
+  d.setTextColor(255,255,255); d.setFont('helvetica','bold'); d.setFontSize(18); d.text('MAIA',52,16);
+  d.setTextColor(240,120,25); d.setFontSize(11); d.text(t('PISCINA E CONSTRUÇÃO'),52,22.5);
   d.setTextColor(255,255,255); d.setFont('helvetica','bold'); d.setFontSize(20); d.text('ORÇAMENTO',W-10,15,{align:'right'});
   d.setTextColor(240,120,25); d.setFontSize(12); d.text('Nº '+nOrc(o),W-10,22,{align:'right'});
   d.setTextColor(200,200,200); d.setFont('helvetica','normal'); d.setFontSize(9); d.text(`Emitido em ${dbr(dstr(o.data))}  ·  Válido até ${dbr(o.validade)}`,W-10,28.5,{align:'right'});
@@ -552,7 +554,7 @@ async function orcPdfBlob(o){
   d.setTextColor(25); d.setFont('helvetica','bold'); d.setFontSize(11); d.text(t(o.clienteNome||'Cliente'),10,y+5.5); d.text(t(c.loja),W/2+5,y+5.5);
   d.setFont('helvetica','normal'); d.setFontSize(9); d.setTextColor(70);
   const cl=[o.clienteTel&&('WhatsApp: '+o.clienteTel),o.ref&&('Obra: '+o.ref)].filter(Boolean); cl.forEach((s,i)=>d.text(t(s),10,y+10.5+i*4.5));
-  const lj=['Materiais de Construção & Piscinas',c.telefoneLoja&&('WhatsApp: '+c.telefoneLoja),c.endereco].filter(Boolean); lj.forEach((s,i)=>d.text(t(s),W/2+5,y+10.5+i*4.5,{maxWidth:W/2-15}));
+  const lj=['Piscinas & Materiais de Construção',c.telefoneLoja&&('WhatsApp: '+c.telefoneLoja),c.endereco].filter(Boolean); lj.forEach((s,i)=>d.text(t(s),W/2+5,y+10.5+i*4.5,{maxWidth:W/2-15}));
   d.autoTable({startY:y+22,head:[['#','Produto','Qtd','Preço unit.','Total']],
     body:o.itens.map((i,k)=>[k+1,t(i.nome)+(i.codigo?`\nCód. ${i.codigo}`:''),`${String(i.qtd).replace('.',',')} ${i.unidade||'un'}`,fmt(i.preco),fmt(i.preco*i.qtd)]),
     theme:'grid',headStyles:{fillColor:[36,38,41],textColor:255,fontStyle:'bold'},styles:{fontSize:9.5,cellPadding:2.4,lineColor:[225,225,225],textColor:[30,30,30]},
@@ -908,7 +910,7 @@ function vMais(){ const c=S.config;
     <br><button class="btn" data-act="saveCfg">Salvar</button></div>
   <div class="card"><b class="neg">Zona de perigo</b><p class="mu">Apaga todos os dados da loja (em todos os aparelhos).</p><button class="btn red" data-act="wipe">Apagar tudo</button></div>
   <div class="card"><b>☁️ Conta e nuvem</b><p class="mu">Conectado como <b>${esc(N.user?.email||'—')}</b>. Tudo o que você faz aqui aparece nos outros aparelhos. Sem internet o sistema continua funcionando e envia quando a conexão voltar.</p><button class="btn light" onclick="nuvemSair()">Sair desta conta</button></div>
-  <p class="mu" style="text-align:center">Maia Construção · Sistema v2.0 · dados na nuvem</p>`; }
+  <p class="mu" style="text-align:center">Maia Piscina e Construção · Sistema v2.0 · dados na nuvem</p>`; }
 function openCli(id,fromPdv=false){ const c=id?cli(id):{id:'',nome:'',telefone:'',tipo:'',obs:'',saldo:0};
   modal(`<div class="row between"><h2>${id?'Editar':'Novo'} cliente</h2><button class="ghost" onclick="closeModal()">✕</button></div>
   <label>Nome *</label><input id="cl_n" value="${esc(c.nome)}"><label>WhatsApp</label><input id="cl_t" inputmode="tel" value="${esc(c.telefone)}" placeholder="(63) 9…">
@@ -1023,7 +1025,7 @@ const ACT={
   xlsx:()=>exportXlsx(), modeloXlsx:()=>modeloXlsx(), backup:()=>backup(),
   saveSheets:()=>{ Object.assign(S.config,{sheetsUrl:$('#cf_url').value.trim(),sheetsToken:$('#cf_tok').value.trim(),autoSync:$('#cf_auto').checked}); save('config'); toast('Configuração salva'); },
   pushNow:()=>{ ACT.saveSheets(); pushSheets(false); }, pullNow:()=>{ ACT.saveSheets(); pullSheets(); },
-  saveCfg:()=>{ Object.assign(S.config,{icmsPadrao:num($('#cf_icms').value),telefoneLoja:$('#cf_tel').value.trim(),endereco:$('#cf_end').value.trim(),orcValidade:Math.max(1,num($('#cf_val').value)||7),orcPixDesc:Math.max(0,Math.min(30,num($('#cf_pix').value))),orcCondicoes:$('#cf_cond').value,metaMensal:num($('#cf_meta').value),loja:$('#cf_loja').value.trim()||'Maia Construção',pin:$('#cf_pin').value.trim(),estoqueNegativo:$('#cf_neg').checked}); if(S.config.pin) UI.unlocked=true; save('config'); toast('Salvo'); render(); },
+  saveCfg:()=>{ Object.assign(S.config,{icmsPadrao:num($('#cf_icms').value),telefoneLoja:$('#cf_tel').value.trim(),endereco:$('#cf_end').value.trim(),orcValidade:Math.max(1,num($('#cf_val').value)||7),orcPixDesc:Math.max(0,Math.min(30,num($('#cf_pix').value))),orcCondicoes:$('#cf_cond').value,metaMensal:num($('#cf_meta').value),loja:$('#cf_loja').value.trim()||'Maia Piscina e Construção',pin:$('#cf_pin').value.trim(),estoqueNegativo:$('#cf_neg').checked}); if(S.config.pin) UI.unlocked=true; save('config'); toast('Salvo'); render(); },
   wipe:()=>{ if(prompt('ATENÇÃO: apaga os dados da loja em TODOS os aparelhos.\nDigite APAGAR para confirmar')!=='APAGAR') return; const ks=['produtos','vendas','despesas','clientes','recebimentos','orcamentos','entradas']; ks.forEach(k=>{S[k]=[];}); save(...ks); toast('Dados apagados'); render(); },
   scanStop:()=>scanStop()
 };

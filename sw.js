@@ -1,6 +1,6 @@
 // Funciona offline: guarda o sistema e as bibliotecas no aparelho
-const CACHE='maia-v2-9';
-const SHELL=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./logo.png'];
+const CACHE='maia-v2-10';
+const SHELL=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./logo.png','./logo-icone.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)));self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))));self.clients.claim();});
 self.addEventListener('fetch',e=>{
