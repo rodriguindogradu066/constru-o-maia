@@ -906,6 +906,26 @@
      "preco": 38
     }
    ]
+  },
+  {
+   "id": "cad-cloro-kg-2026-11-28",
+   "data": "2026-11-28",
+   "fornecedor": "",
+   "nota": "",
+   "descricao": "Cloro vendido por kg",
+   "auto": true,
+   "total": 0,
+   "itens": [
+    {
+     "nome": "Cloro granulado a granel (por kg)",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "kg",
+     "qtd": 0,
+     "custo": 0,
+     "preco": 30.33
+    }
+   ]
   }
  ]
 }

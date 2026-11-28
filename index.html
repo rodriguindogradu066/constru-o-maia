@@ -423,7 +423,7 @@ function vGrade(){ const cats=[...new Set(S.produtos.filter(p=>p.ativo!==false).
   if(!S.produtos.length) return '';
   return `<h3 style="margin-top:16px">Toque no produto para adicionar</h3>
   <div class="chips"><button class="chip ${!UI.vcat?'on':''}" onclick="UI.vcat='';render()">Todos</button>${cats.map(c=>`<button class="chip ${UI.vcat===c?'on':''}" onclick="UI.vcat='${esc(c)}';render()">${esc(c)}</button>`).join('')}</div>
-  <div class="pgrid">${l.slice(0,240).map(p=>`<button class="ptile" onclick="addCart('${p.id}');render();toast('+1 ${esc(p.nome).replace(/'/g,'')}',1200)">${p.foto?`<img src="${p.foto}" alt="" loading="lazy">`:'<span class="ph">📦</span>'}<span class="pn">${esc(p.nome)}</span><span class="pp">${fmt(p.preco)}</span><span class="ps ${+p.estoque<=+p.estoqueMin?'low':''}">${p.estoque} ${esc(p.unidade||'un')} em estoque</span></button>`).join('')}</div>${UI.cart.length?'<div style="height:84px"></div>':''}`; }
+  <div class="pgrid">${l.slice(0,240).map(p=>`<button class="ptile" onclick="addTile('${p.id}')">${p.foto?`<img src="${p.foto}" alt="" loading="lazy">`:'<span class="ph">📦</span>'}<span class="pn">${esc(p.nome)}</span><span class="pp">${fmt(p.preco)}</span><span class="ps ${+p.estoque<=+p.estoqueMin?'low':''}">${p.estoque} ${esc(p.unidade||'un')} em estoque</span></button>`).join('')}</div>${UI.cart.length?'<div style="height:84px"></div>':''}`; }
 function pdvResults(){
   const q=norm(UI.vq).trim(); const el=$('#pdvRes'); if(!el) return;
   if(!q){ el.innerHTML=''; return; }
@@ -433,6 +433,10 @@ function pdvResults(){
 }
 function pdvEnter(){ const q=UI.vq.trim(); if(!q) return; const p=S.produtos.find(p=>String(p.codigo)===q); if(p){ addCart(p.id); UI.vq=''; render(); setTimeout(()=>$('#pdvQ')?.focus(),30);} else pdvResults(); }
 function addCart(pid,q=1){ const c=UI.cart.find(c=>c.pid===pid); if(c) c.qtd=r2(c.qtd+q); else UI.cart.push({pid,qtd:q,desc:false}); }
+const UN_FRAC=['kg','m','m²','L'];
+function addTile(pid){ const p=prod(pid); if(p&&UN_FRAC.includes(p.unidade)){ const v=prompt(`${p.nome}\n${fmt(p.preco)} por ${p.unidade}\n\nQuantos ${p.unidade}? (ex: 2,5)`,''); if(v===null) return; const q=num(v); if(!(q>0)) return toast('Quantidade inválida');
+    addCart(pid,q); render(); toast(`+${String(q).replace('.',',')} ${p.unidade} · ${fmt(r2(q*p.preco))}`,1500); return; }
+  addCart(pid); render(); toast('+1 '+(p?p.nome:''),1200); }
 function setQty(i,v){ const n=num(v); if(n<=0) UI.cart.splice(i,1); else UI.cart[i].qtd=n; render(); }
 function addByCode(code){
   code=String(code).trim(); const p=S.produtos.find(p=>String(p.codigo)===code);
