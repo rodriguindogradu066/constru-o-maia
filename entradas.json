@@ -886,6 +886,26 @@
      "preco": 35
     }
    ]
+  },
+  {
+   "id": "preco-cloro1kg-2026-11-28",
+   "data": "2026-11-28",
+   "fornecedor": "",
+   "nota": "",
+   "descricao": "Preço do cloro 1kg",
+   "auto": true,
+   "total": 0,
+   "itens": [
+    {
+     "nome": "Cloro granulado múltipla ação Genco 1kg",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 0,
+     "custo": 0,
+     "preco": 38
+    }
+   ]
   }
  ]
 }

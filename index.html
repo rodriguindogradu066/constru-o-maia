@@ -633,7 +633,7 @@ function fotoArquivo(file){ return new Promise((res,rej)=>{ if(!file) return rej
     const k=Math.min(S2/img.width,S2/img.height); const w=img.width*k, h=img.height*k; g.drawImage(img,(S2-w)/2,(S2-h)/2,w,h); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg',.72)); };
   img.onerror=()=>{ URL.revokeObjectURL(u); rej(); }; img.src=u; }); }
 async function aplicarFotosRepo(){ try{ const r=await fetch('fotos-produtos.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok) return; const j=await r.json(); let n=0;
-  (j.fotos||[]).forEach(f=>{ const p=S.produtos.find(p=>!p.foto&&((f.codigo&&String(p.codigo)===String(f.codigo))||norm(p.nome)===norm(f.nome))); if(p){ p.foto=f.foto; n++; } });
+  (j.fotos||[]).forEach(f=>{ const p=S.produtos.find(p=>(!p.foto||(f.v&&p.fotoV!==f.v))&&((f.codigo&&String(p.codigo)===String(f.codigo))||norm(p.nome)===norm(f.nome))); if(p){ p.foto=f.foto; if(f.v) p.fotoV=f.v; n++; } });
   window.FOTOS_REPO=j.fotos||[]; if(n){ save('produtos'); render(); } }catch(e){} }
 function fotoRepo(cod,nome){ return (window.FOTOS_REPO||[]).find(f=>(cod&&String(f.codigo)===String(cod))||norm(f.nome)===norm(nome))?.foto||''; }
 
@@ -722,6 +722,7 @@ function entAuto(e){ const agora=new Date().toISOString(); const c4=v=>Math.roun
     if(!p){ const pv=+i.preco?+i.preco:(c&&i.mg?precoBonito(c/(1-i.mg/100)):0);
       p={id:'e-'+e.id+'-'+k,nome:i.nome,codigo:String(i.codigo||''),categoria:i.categoria||'',unidade:i.unidade||'un',custoCompra:c,icms:0,frete:0,custo:c,preco:pv,precoDesc:0,estoque:q,estoqueMin:Math.max(1,Math.round(q*0.2)),ativo:true,criado:agora,foto:fotoRepo(i.codigo,i.nome),entradas:[e.id]};
       S.produtos.push(p); }
+    else if(!c&&!q){ if(+i.preco) p.preco=+i.preco; (p.entradas??=[]).push(e.id); }
     else { if(daFoto.has(p.id)){ p.estoque=Math.max(+p.estoque||0,q); p.custo=c; }
       else { p.custo=+p.estoque>0&&+p.custo>0?c4((p.estoque*p.custo+q*c)/(+p.estoque+q)):c; p.estoque=r2((+p.estoque||0)+q); }
       p.custoCompra=c; p.icms=p.icms||0; p.frete=p.frete||0; if(+i.preco) p.preco=+i.preco; else if(!+p.preco&&i.mg) p.preco=precoBonito(c/(1-i.mg/100)); if(!p.categoria) p.categoria=i.categoria||''; (p.entradas??=[]).push(e.id); }
