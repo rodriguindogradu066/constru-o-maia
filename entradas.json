@@ -866,6 +866,26 @@
      "custo": 0
     }
    ]
+  },
+  {
+   "id": "estojo-estoque-2026-11-28",
+   "data": "2026-11-28",
+   "fornecedor": "",
+   "nota": "",
+   "descricao": "Estoque e preço do estojo cloro/pH",
+   "auto": true,
+   "total": 80,
+   "itens": [
+    {
+     "nome": "Estojo de análise de cloro e pH Sanear Brasil",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 4,
+     "custo": 20,
+     "preco": 35
+    }
+   ]
   }
  ]
 }
