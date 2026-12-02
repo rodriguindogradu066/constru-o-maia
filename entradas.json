@@ -926,6 +926,35 @@
      "preco": 30.33
     }
    ]
+  },
+  {
+   "id": "genco-liquidos-2026-12-02",
+   "data": "2026-12-02",
+   "fornecedor": "Genco (proposta 460364)",
+   "nota": "",
+   "descricao": "pH- e pH+ líquidos Genco 1L",
+   "auto": true,
+   "total": 0,
+   "itens": [
+    {
+     "nome": "Redutor de pH e alcalinidade Genco 1L",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 0,
+     "custo": 12.03,
+     "preco": 18.9
+    },
+    {
+     "nome": "Elevador de pH pH+ Mais líquido Genco 1L",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 0,
+     "custo": 11.43,
+     "preco": 17.9
+    }
+   ]
   }
  ]
 }
