@@ -808,7 +808,7 @@ function entConfirmar(){ const R=S.rascunho; const its=R.itens;
 
 /* ================= TELA: financeiro ================= */
 function vFinanceiro(){
-  const seg=[['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['fiado','Fiado']];
+  const seg=[['resumo','Resumo'],['vendas','Vendas'],['itens','Produtos vendidos'],['despesas','Despesas'],['fiado','Fiado']];
   let h=`<h2>Financeiro</h2><div class="seg">${seg.map(([k,l])=>`<button class="${UI.fsub===k?'on':''}" data-act="fsub" data-s="${k}">${l}</button>`).join('')}</div>`;
   if(UI.fsub==='fiado') return h+vFiado();
   h+=periodChips();
@@ -829,6 +829,14 @@ function vFinanceiro(){
     <div class="card"><b>Por setor</b><table>${Object.entries(porPCat).sort((x,y)=>y[1].f-x[1].f).map(([k,v])=>`<tr><td>${esc(k)}<div class="mu">lucro ${fmt(v.l)}</div></td><td class="r">${fmt(v.f)}</td></tr>`).join('')||'<tr><td class="mu">Sem vendas</td></tr>'}</table></div>
     <div class="card"><b>Despesas por categoria</b><table>${Object.entries(porCat).sort((x,y)=>y[1]-x[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${fmt(v)}</td></tr>`).join('')||'<tr><td class="mu">Sem despesas</td></tr>'}</table></div>
     <button class="btn big dark" data-act="xlsx">📗 Baixar planilha Excel completa</button>`;
+  }
+  if(UI.fsub==='itens'){
+    const m={}; S.vendas.filter(v=>v.status!=='cancelada'&&new Date(v.data)>=a&&new Date(v.data)<b).forEach(v=>v.itens.forEach(i=>{ const k=i.pid||i.nome; const p=prod(i.pid);
+      const r=m[k]??={nome:i.nome,unidade:i.unidade||p?.unidade||'un',qtd:0,total:0,foto:p}; r.qtd+=+i.qtd; r.total+=i.preco*i.qtd; }));
+    const L=Object.values(m).sort((x,y)=>y.qtd-x.qtd); const nq=q=>String(Math.round(q*100)/100).replace('.',',');
+    h+=`<div class="card" style="margin-top:8px"><div class="row between"><b>${L.length} produtos diferentes</b><span class="mu">${nq(sum(L,'qtd'))} itens · ${fmt(sum(L,'total'))}</span></div></div>
+    <div class="card list">${L.length?L.map(r=>`<div class="it">${r.foto?thumb(r.foto):''}<div class="grow"><div class="nm">${esc(r.nome)}</div><div class="mu">${fmt(r.total)}</div></div><b style="font-size:18px">${nq(r.qtd)} <span class="mu" style="font-size:13px;font-weight:500">${esc(r.unidade)}</span></b></div>`).join(''):'<div class="empty">Nenhum produto vendido no período</div>'}</div>`;
+    return h;
   }
   if(UI.fsub==='vendas'){
     const all=S.vendas.filter(v=>new Date(v.data)>=a&&new Date(v.data)<b).slice().reverse();
