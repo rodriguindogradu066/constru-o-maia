@@ -955,6 +955,98 @@
      "preco": 17.9
     }
    ]
+  },
+  {
+   "id": "nf-hidroazul-195423",
+   "data": "2026-12-08",
+   "fornecedor": "Bauminas Hidroazul",
+   "nota": "195423",
+   "descricao": "NF Hidroazul 195423 (30/11/2026)",
+   "auto": true,
+   "total": 7223.03,
+   "itens": [
+    {
+     "nome": "Sulfato de alumínio Hidroazul 2kg",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 12,
+     "custo": 15.04,
+     "mg": 40
+    },
+    {
+     "nome": "Barrilha Hidroazul 2kg",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 10,
+     "custo": 22.0,
+     "mg": 40
+    },
+    {
+     "nome": "Floc Plus 2 em 1 Hidroazul 1L",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 20,
+     "custo": 13.36,
+     "mg": 40
+    },
+    {
+     "nome": "Algicida choque Hidroazul 1L",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 20,
+     "custo": 21.82,
+     "mg": 40
+    },
+    {
+     "nome": "Algicida manutenção Hidroazul 1L",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 20,
+     "custo": 13.71,
+     "mg": 40
+    },
+    {
+     "nome": "Cloro multiação Hidroazul balde 10kg",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 30,
+     "custo": 151.725,
+     "mg": 30
+    },
+    {
+     "nome": "Cloro multiação Hidroazul 1kg",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 28,
+     "custo": 22.47,
+     "mg": 40
+    },
+    {
+     "nome": "Elevador de alcalinidade Hidroazul 2kg",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 12,
+     "custo": 19.2,
+     "mg": 40
+    },
+    {
+     "nome": "Pastilha multiação Hidroazul 200g",
+     "codigo": "",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 60,
+     "custo": 7.224,
+     "mg": 45
+    }
+   ]
   }
  ]
 }
