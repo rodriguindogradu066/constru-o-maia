@@ -292,14 +292,14 @@ function range(p){
   if(p==='mes'){ const a=cicloIni(n); return [a,addMes(a,1)]; }
   if(p==='mesant'){ const a=addMes(cicloIni(n),-1); return [a,addMes(a,1)]; }
   if(p==='custom'){ const [y,m]=UI.mes.split('-').map(Number); const a=new Date(y,m-1,DIAF()); return [a,addMes(a,1)]; }
-  if(p==='ano') return [new Date(n.getFullYear(),0,1),new Date(n.getFullYear()+1,0,1)];
+  if(p==='ano'){ const M=(+(S.config&&S.config.mesAbertura)||11)-1, D=DIAF(); let a=new Date(n.getFullYear(),M,D); if(a>n) a=new Date(n.getFullYear()-1,M,D); return [a,addMes(a,12)]; }
   return [new Date(2000,0,1),new Date(2100,0,1)];
 }
 const vendasEm=(a,b)=>S.vendas.filter(v=>v.status!=='cancelada'&&new Date(v.data)>=a&&new Date(v.data)<b);
 const despesasEm=(a,b)=>{ const x=dstr(a), y=dstr(b); return S.despesas.filter(d=>d.data>=x&&d.data<y); };
 function periodChips(){
   const opts=[['hoje','Hoje'],['7d','7 dias'],['mes','Este mês'],['mesant','Mês passado'],['ano','Ano'],['custom','Escolher mês']];
-  const [pa,pb]=range(UI.periodo); const lbl=['mes','mesant','custom'].includes(UI.periodo)?`<div class="mu" style="font-size:13px;margin:-4px 0 8px">Mês da loja: ${ddmm(pa)} a ${ddmm(new Date(pb-864e5))} · fecha todo dia ${DIAF()}</div>`:'';
+  const [pa,pb]=range(UI.periodo); const lbl=UI.periodo==='ano'?`<div class="mu" style="font-size:13px;margin:-4px 0 8px">Ano da loja: ${pa.toLocaleDateString('pt-BR')} a ${new Date(pb-864e5).toLocaleDateString('pt-BR')}</div>`:['mes','mesant','custom'].includes(UI.periodo)?`<div class="mu" style="font-size:13px;margin:-4px 0 8px">Mês da loja: ${ddmm(pa)} a ${ddmm(new Date(pb-864e5))} · fecha todo dia ${DIAF()}</div>`:'';
   return `<div class="chips">${opts.map(([k,l])=>`<button class="chip ${UI.periodo===k?'on':''}" data-act="periodo" data-p="${k}">${l}</button>`).join('')}</div>${lbl}
   ${UI.periodo==='custom'?`<input type="month" value="${UI.mes}" onchange="UI.mes=this.value;render()" style="margin-top:6px">`:''}`;
 }
@@ -318,7 +318,7 @@ function unlock(){ if($('#pinIn').value===S.config.pin){ UI.unlocked=true; rende
 /* ================= TELA: início (dashboard) ================= */
 function prevRange(p){ const [a,b]=range(p); const n=new Date();
   if(p==='mes'||p==='custom'||p==='mesant') return [addMes(a,-1),a];
-  if(p==='ano') return [new Date(a.getFullYear()-1,0,1),new Date(a.getFullYear(),0,1)];
+  if(p==='ano') return [addMes(a,-12),a];
   const len=b-a; return [new Date(a-len),a]; }
 function delta(cur,prev,label){ if(!prev) return cur?`<span class="delta up">novo</span>`:''; const d=(cur-prev)/Math.abs(prev)*100;
   return `<span class="delta ${d>=0?'up':'dn'}">${d>=0?'▲':'▼'} ${pct(Math.abs(d))} <span style="opacity:.75;font-weight:500">${label}</span></span>`; }
