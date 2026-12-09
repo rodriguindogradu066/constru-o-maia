@@ -280,14 +280,18 @@ function nuvemSalvar(keys){ if(!N.ok) return; const ops=[];
   if(ops.length) N.f.lote(ops).catch(e=>toast('Erro ao salvar na nuvem: '+(e.code||e.message),4000)); }
 
 /* ================= períodos ================= */
+const DIAF=()=>Math.min(28,Math.max(1,+(S.config&&S.config.diaFechamento)||20));
+function cicloIni(d){ const D=DIAF(); return d.getDate()>=D?new Date(d.getFullYear(),d.getMonth(),D):new Date(d.getFullYear(),d.getMonth()-1,D); }
+const addMes=(d,k)=>new Date(d.getFullYear(),d.getMonth()+k,d.getDate());
+const ddmm=d=>String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
 function range(p){
   const n=new Date(); const t0=new Date(n.getFullYear(),n.getMonth(),n.getDate());
   if(p==='hoje') return [t0,new Date(t0.getTime()+864e5)];
   if(p==='7d') return [new Date(t0.getTime()-6*864e5),new Date(t0.getTime()+864e5)];
   if(p==='30d') return [new Date(t0.getTime()-29*864e5),new Date(t0.getTime()+864e5)];
-  if(p==='mes') return [new Date(n.getFullYear(),n.getMonth(),1),new Date(n.getFullYear(),n.getMonth()+1,1)];
-  if(p==='mesant') return [new Date(n.getFullYear(),n.getMonth()-1,1),new Date(n.getFullYear(),n.getMonth(),1)];
-  if(p==='custom'){ const [y,m]=UI.mes.split('-').map(Number); return [new Date(y,m-1,1),new Date(y,m,1)]; }
+  if(p==='mes'){ const a=cicloIni(n); return [a,addMes(a,1)]; }
+  if(p==='mesant'){ const a=addMes(cicloIni(n),-1); return [a,addMes(a,1)]; }
+  if(p==='custom'){ const [y,m]=UI.mes.split('-').map(Number); const a=new Date(y,m-1,DIAF()); return [a,addMes(a,1)]; }
   if(p==='ano') return [new Date(n.getFullYear(),0,1),new Date(n.getFullYear()+1,0,1)];
   return [new Date(2000,0,1),new Date(2100,0,1)];
 }
@@ -295,7 +299,8 @@ const vendasEm=(a,b)=>S.vendas.filter(v=>v.status!=='cancelada'&&new Date(v.data
 const despesasEm=(a,b)=>{ const x=dstr(a), y=dstr(b); return S.despesas.filter(d=>d.data>=x&&d.data<y); };
 function periodChips(){
   const opts=[['hoje','Hoje'],['7d','7 dias'],['mes','Este mês'],['mesant','Mês passado'],['ano','Ano'],['custom','Escolher mês']];
-  return `<div class="chips">${opts.map(([k,l])=>`<button class="chip ${UI.periodo===k?'on':''}" data-act="periodo" data-p="${k}">${l}</button>`).join('')}</div>
+  const [pa,pb]=range(UI.periodo); const lbl=['mes','mesant','custom'].includes(UI.periodo)?`<div class="mu" style="font-size:13px;margin:-4px 0 8px">Mês da loja: ${ddmm(pa)} a ${ddmm(new Date(pb-864e5))} · fecha todo dia ${DIAF()}</div>`:'';
+  return `<div class="chips">${opts.map(([k,l])=>`<button class="chip ${UI.periodo===k?'on':''}" data-act="periodo" data-p="${k}">${l}</button>`).join('')}</div>${lbl}
   ${UI.periodo==='custom'?`<input type="month" value="${UI.mes}" onchange="UI.mes=this.value;render()" style="margin-top:6px">`:''}`;
 }
 function calc(a,b){
@@ -312,7 +317,7 @@ function unlock(){ if($('#pinIn').value===S.config.pin){ UI.unlocked=true; rende
 
 /* ================= TELA: início (dashboard) ================= */
 function prevRange(p){ const [a,b]=range(p); const n=new Date();
-  if(p==='mes'||p==='custom'||p==='mesant') return [new Date(a.getFullYear(),a.getMonth()-1,1),new Date(a.getFullYear(),a.getMonth(),1)];
+  if(p==='mes'||p==='custom'||p==='mesant') return [addMes(a,-1),a];
   if(p==='ano') return [new Date(a.getFullYear()-1,0,1),new Date(a.getFullYear(),0,1)];
   const len=b-a; return [new Date(a-len),a]; }
 function delta(cur,prev,label){ if(!prev) return cur?`<span class="delta up">novo</span>`:''; const d=(cur-prev)/Math.abs(prev)*100;
@@ -322,7 +327,7 @@ function vInicio(){
   const [a,b]=range(UI.periodo); const c=calc(a,b); const [pa,pb]=prevRange(UI.periodo); const pc=calc(pa,pb); const lb=PREVLBL[UI.periodo];
   const margem=c.fat?c.bruto/c.fat*100:0;
   // mês atual: meta + ponto de equilíbrio
-  const [ma,mb]=range('mes'); const mc=calc(ma,mb); const hoje=new Date(); const diasMes=new Date(hoje.getFullYear(),hoje.getMonth()+1,0).getDate(); const dia=hoje.getDate();
+  const [ma,mb]=range('mes'); const mc=calc(ma,mb); const hoje=new Date(); const diasMes=Math.round((mb-ma)/864e5); const dia=Math.max(1,Math.ceil((hoje-ma)/864e5));
   const projecao=dia?mc.fat/dia*diasMes:0; const meta=+S.config.metaMensal||0;
   const [ra,rb]=range('30d'); const r30=calc(ra,rb); const mg=mc.fat?mc.bruto/mc.fat:(r30.fat?r30.bruto/r30.fat:0);
   const equilibrio=mg>0?mc.desp/mg:0; const pctEq=equilibrio?Math.min(100,mc.fat/equilibrio*100):(mc.desp?0:100);
@@ -907,6 +912,7 @@ function vMais(){ const c=S.config;
     <div class="row wrap"><button class="btn dark" data-act="backup">Salvar backup</button><label class="btn light" style="margin:0;color:var(--tx);font-size:14px">Restaurar backup<input type="file" accept=".json" hidden onchange="restaurar(this.files[0])"></label></div></div>
   <div class="card"><b>🔐 Loja e segurança</b>
     <label>Nome da loja</label><input id="cf_loja" value="${esc(c.loja)}">
+    <label>Dia em que o mês da loja fecha (1 a 28)</label><input id="cf_diaf" inputmode="numeric" value="${DIAF()}">
     <label>WhatsApp da loja (sai no orçamento)</label><input id="cf_tel" inputmode="tel" value="${esc(c.telefoneLoja||'')}" placeholder="(63) 9…">
     <label>Endereço da loja</label><input id="cf_end" value="${esc(c.endereco||'')}" placeholder="Rua…, nº… — Bairro — Cidade/TO">
     <div class="grid"><div><label>Validade do orçamento (dias)</label><input id="cf_val" inputmode="numeric" value="${c.orcValidade||7}"></div><div><label>Desconto no Pix (%)</label><input id="cf_pix" inputmode="decimal" value="${c.orcPixDesc||''}" placeholder="0 = não mostrar"></div></div>
@@ -1033,7 +1039,7 @@ const ACT={
   xlsx:()=>exportXlsx(), modeloXlsx:()=>modeloXlsx(), backup:()=>backup(),
   saveSheets:()=>{ Object.assign(S.config,{sheetsUrl:$('#cf_url').value.trim(),sheetsToken:$('#cf_tok').value.trim(),autoSync:$('#cf_auto').checked}); save('config'); toast('Configuração salva'); },
   pushNow:()=>{ ACT.saveSheets(); pushSheets(false); }, pullNow:()=>{ ACT.saveSheets(); pullSheets(); },
-  saveCfg:()=>{ Object.assign(S.config,{icmsPadrao:num($('#cf_icms').value),telefoneLoja:$('#cf_tel').value.trim(),endereco:$('#cf_end').value.trim(),orcValidade:Math.max(1,num($('#cf_val').value)||7),orcPixDesc:Math.max(0,Math.min(30,num($('#cf_pix').value))),orcCondicoes:$('#cf_cond').value,metaMensal:num($('#cf_meta').value),loja:$('#cf_loja').value.trim()||'Maia Piscina e Construção',pin:$('#cf_pin').value.trim(),estoqueNegativo:$('#cf_neg').checked}); if(S.config.pin) UI.unlocked=true; save('config'); toast('Salvo'); render(); },
+  saveCfg:()=>{ Object.assign(S.config,{diaFechamento:Math.min(28,Math.max(1,num($('#cf_diaf').value)||20)),icmsPadrao:num($('#cf_icms').value),telefoneLoja:$('#cf_tel').value.trim(),endereco:$('#cf_end').value.trim(),orcValidade:Math.max(1,num($('#cf_val').value)||7),orcPixDesc:Math.max(0,Math.min(30,num($('#cf_pix').value))),orcCondicoes:$('#cf_cond').value,metaMensal:num($('#cf_meta').value),loja:$('#cf_loja').value.trim()||'Maia Piscina e Construção',pin:$('#cf_pin').value.trim(),estoqueNegativo:$('#cf_neg').checked}); if(S.config.pin) UI.unlocked=true; save('config'); toast('Salvo'); render(); },
   wipe:()=>{ if(prompt('ATENÇÃO: apaga os dados da loja em TODOS os aparelhos.\nDigite APAGAR para confirmar')!=='APAGAR') return; const ks=['produtos','vendas','despesas','clientes','recebimentos','orcamentos','entradas']; ks.forEach(k=>{S[k]=[];}); save(...ks); toast('Dados apagados'); render(); },
   scanStop:()=>scanStop()
 };
