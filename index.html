@@ -951,14 +951,15 @@ function rowsAll(){
     Resumo_Mensal:resumoMensal()
   };
 }
-function resumoMensal(){ const m={};
-  S.vendas.filter(v=>v.status!=='cancelada').forEach(v=>{ const k=dstr(v.data).slice(0,7); m[k]??={f:0,c:0,d:0,n:0}; m[k].f+=v.total; m[k].c+=v.custoTotal; m[k].n++; });
-  S.despesas.forEach(d=>{ const k=d.data.slice(0,7); m[k]??={f:0,c:0,d:0,n:0}; m[k].d+=d.valor; });
-  return Object.keys(m).sort().map(k=>({Mes:k.slice(5)+'/'+k.slice(0,4),Vendas:m[k].n,Faturamento:r2(m[k].f),Custo_Mercadoria:r2(m[k].c),Lucro_Bruto:r2(m[k].f-m[k].c),Despesas:r2(m[k].d),Lucro_Liquido:r2(m[k].f-m[k].c-m[k].d)})); }
+function resumoMensal(){ const m={}; const key=d=>dstr(cicloIni(new Date(d)));
+  S.vendas.filter(v=>v.status!=='cancelada').forEach(v=>{ const k=key(v.data); m[k]??={f:0,c:0,t:0,d:0,n:0}; m[k].f+=v.total; m[k].c+=v.custoTotal; m[k].t+=+v.taxaValor||0; m[k].n++; });
+  S.despesas.forEach(d=>{ const k=key(d.data+'T12:00:00'); m[k]??={f:0,c:0,t:0,d:0,n:0}; m[k].d+=d.valor; });
+  return Object.keys(m).sort().map(k=>{ const a=new Date(k+'T12:00:00'), b=new Date(addMes(a,1)-864e5), x=m[k];
+    return {Mes_da_loja:a.toLocaleDateString('pt-BR')+' a '+b.toLocaleDateString('pt-BR'),Vendas:x.n,Faturamento:r2(x.f),Custo_Mercadoria:r2(x.c),Taxas_Maquininha:r2(x.t),Lucro_Bruto:r2(x.f-x.c-x.t),Despesas:r2(x.d),Lucro_Liquido:r2(x.f-x.c-x.t-x.d)}; }); }
 async function exportXlsx(){ try{ await loadScript(LIB_XLSX);}catch(e){ return toast('Precisa de internet para gerar o Excel'); }
   const wb=XLSX.utils.book_new(); const R=rowsAll();
   for(const [n,rows] of Object.entries(R)){ const ws=XLSX.utils.json_to_sheet(rows.length?rows:[{}]); ws['!cols']=Object.keys(rows[0]||{}).map(k=>({wch:Math.max(10,k.length+2)})); XLSX.utils.book_append_sheet(wb,ws,n); }
-  XLSX.writeFile(wb,`maia-construcao-${dstr(new Date())}.xlsx`); toast('Planilha gerada'); }
+  XLSX.writeFile(wb,`maia-piscina-construcao-${dstr(new Date())}.xlsx`); toast('Planilha gerada'); }
 async function modeloXlsx(){ try{ await loadScript(LIB_XLSX);}catch(e){ return toast('Precisa de internet'); }
   const ws=XLSX.utils.json_to_sheet([{nome:'Cimento CP II 50kg',codigo:'7891234567890',categoria:'Cimento e Argamassa',unidade:'sc',custo:32.5,preco:42,preco_desconto:39.9,estoque:40,estoque_min:10},{nome:'Cloro granulado 10kg',codigo:'',categoria:'Piscinas - Químicos',unidade:'balde',custo:150,preco:229.9,preco_desconto:209.9,estoque:8,estoque_min:3}]);
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Produtos'); XLSX.writeFile(wb,'modelo-produtos-maia.xlsx'); }
