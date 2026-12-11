@@ -383,7 +383,7 @@ function vInicio(){
 
 /* ================= TELA: vender (PDV) ================= */
 function unitPrice(c){ if(c.precoFix!=null) return +c.precoFix; if(!c.pid) return +c.preco; const p=prod(c.pid); if(!p) return +c.preco||0; return c.desc&&+p.precoDesc>0?+p.precoDesc:+p.preco; }
-function cartTotals(){ const sub=r2(sum(UI.cart,c=>unitPrice(c)*c.qtd)); const dx=Math.min(num(UI.descExtra),sub); return {sub,dx,total:r2(sub-dx)}; }
+function cartTotals(){ const sub=r2(sum(UI.cart,c=>unitPrice(c)*c.qtd)); const dx=Math.min(num(UI.descExtra),sub); const ac=UI.cmode==='orc'?0:Math.max(0,r2(num(UI.acresc))); return {sub,dx,ac,total:r2(sub-dx+ac)}; }
 function vVender(){
   const t=cartTotals();
   const troco = UI.pag==='Dinheiro' && num(UI.recebido)>0 ? num(UI.recebido)-t.total : null;
@@ -404,12 +404,13 @@ function vVender(){
   ${UI.cart.length?`<div class="card">
     <div class="row between"><span>Subtotal</span><b>${fmt(t.sub)}</b></div>
     <label>Desconto extra no total (R$)</label><input inputmode="decimal" value="${esc(UI.descExtra)}" placeholder="0,00" onchange="UI.descExtra=this.value;render()">
-    <div class="row between" style="margin-top:10px"><span>Total</span><span class="total">${fmt(t.total)}</span></div>
+    ${isOrc?'':`<label>Valor a mais (cliente deixou o troco / deu a mais) (R$)</label><input inputmode="decimal" value="${esc(UI.acresc||'')}" placeholder="0,00" onchange="UI.acresc=this.value;render()">`}
+    <div class="row between" style="margin-top:10px"><span>Total${t.ac?` <span class="mu" style="font-size:13px">(inclui ${fmt(t.ac)} a mais)</span>`:''}</span><span class="total">${fmt(t.total)}</span></div>
     ${isOrc?`</div><div style="height:84px"></div>
   <div class="checkout"><div class="t"><small>Orçamento · ${sum(UI.cart,'qtd')} itens</small><b>${fmt(t.total)}</b></div><button class="btn" onclick="orcSaveModal()">📝 ${UI.orcEdit?'Salvar alterações':'Salvar orçamento'}</button></div>`:`
     <label id="pagLbl">Forma de pagamento</label>
     <div class="pays">${PAGS.map(p=>`<button class="${UI.pag===p?'on':''}" data-act="pag" data-p="${p}">${p}</button>`).join('')}</div>
-    ${UI.pag==='Dinheiro'?`<label>Valor recebido</label><input inputmode="decimal" value="${esc(UI.recebido)}" placeholder="${t.total.toFixed(2).replace('.',',')}" onchange="UI.recebido=this.value;render()">${troco!==null?`<div class="row between" style="margin-top:6px"><span>Troco</span><b class="${troco<0?'neg':'pos'}">${fmt(troco)}</b></div>`:''}`:''}
+    ${UI.pag==='Dinheiro'?`<label>Valor recebido</label><input inputmode="decimal" value="${esc(UI.recebido)}" placeholder="${t.total.toFixed(2).replace('.',',')}" onchange="UI.recebido=this.value;render()">${troco!==null?`<div class="row between" style="margin-top:6px"><span>Troco</span><b class="${troco<0?'neg':'pos'}">${fmt(troco)}</b></div>${troco>0?`<button class="btn light" style="width:100%;margin-top:8px" onclick="UI.acresc=String(r2(num(UI.acresc)+${r2(troco)})).replace('.',',');render()">🙌 Cliente deixou o troco (+${fmt(troco)})</button>`:''}`:''}`:''}
     ${ehCartao(UI.pag)?(()=>{ const tp=num(UI.taxa); const tv=r2(t.total*tp/100); return `<label>Taxa da maquininha — ${UI.pag} (%)</label><input inputmode="decimal" value="${esc(UI.taxa||'')}" placeholder="ex: 1,99" onchange="UI.taxa=this.value;render()">
     <div class="row between" style="margin-top:6px"><span class="mu">Taxa</span><b class="neg">${tp?'-'+fmt(tv):fmt(0)}</b></div>
     <div class="row between"><span>Você recebe</span><b class="pos">${fmt(t.total-tv)}</b></div>`; })():''}
@@ -464,16 +465,16 @@ function finalizar(){
   const taxaValor=r2(t.total*taxaPct/100);
   if(ehCartao(UI.pag)){ S.config=S.config||{}; S.config[UI.pag==='Débito'?'taxaDebito':'taxaCredito']=taxaPct; save('config'); }
   const c=UI.cliente?cli(UI.cliente):null;
-  const v={id:uid(),num:(S.vendas.reduce((m,x)=>Math.max(m,x.num||0),0)+1),data:new Date().toISOString(),itens,subtotal:t.sub,descontoExtra:t.dx,total:t.total,custoTotal,taxaPct,taxaValor,lucro:r2(t.total-custoTotal-taxaValor),pagamento:UI.pag,recebido,troco,clienteId:c?.id||'',clienteNome:c?.nome||'',status:'ok'};
+  const v={id:uid(),num:(S.vendas.reduce((m,x)=>Math.max(m,x.num||0),0)+1),data:new Date().toISOString(),itens,subtotal:t.sub,descontoExtra:t.dx,acrescimo:t.ac,total:t.total,custoTotal,taxaPct,taxaValor,lucro:r2(t.total-custoTotal-taxaValor),pagamento:UI.pag,recebido,troco,clienteId:c?.id||'',clienteNome:c?.nome||'',status:'ok'};
   if(UI.orcId){ const o=orc(UI.orcId); if(o){ o.status='aprovado'; o.vendaId=v.id; o.aprovadoEm=v.data; v.orcamentoNum=o.num; } }
   S.vendas.push(v);
   itens.forEach(i=>{ const p=i.pid&&prod(i.pid); if(p) p.estoque=r2(+p.estoque-i.qtd); });
   if(UI.pag==='Fiado'&&c) c.saldo=r2((+c.saldo||0)+v.total);
   save('vendas','produtos','clientes','orcamentos');
-  Object.assign(UI,{cart:[],pag:'',descExtra:'',recebido:'',cliente:'',vq:'',orcId:''});
+  Object.assign(UI,{cart:[],pag:'',descExtra:'',recebido:'',cliente:'',vq:'',orcId:'',acresc:''});
   render(); recibo(v);
 }
-function reciboTxt(v){ return `*${S.config.loja}*\nVenda nº ${v.num} — ${dtbr(v.data)}\n\n`+v.itens.map(i=>`${i.qtd}x ${i.nome} — ${fmt(i.preco*i.qtd)}`).join('\n')+`\n\n${v.descontoExtra?`Desconto: -${fmt(v.descontoExtra)}\n`:''}*Total: ${fmt(v.total)}*\nPagamento: ${v.pagamento}${v.troco?` (troco ${fmt(v.troco)})`:''}\n\nObrigado pela preferência! 🧡`; }
+function reciboTxt(v){ return `*${S.config.loja}*\nVenda nº ${v.num} — ${dtbr(v.data)}\n\n`+v.itens.map(i=>`${i.qtd}x ${i.nome} — ${fmt(i.preco*i.qtd)}`).join('\n')+`\n\n${v.descontoExtra?`Desconto: -${fmt(v.descontoExtra)}\n`:''}${v.acrescimo?`Valor a mais: +${fmt(v.acrescimo)}\n`:''}*Total: ${fmt(v.total)}*\nPagamento: ${v.pagamento}${v.troco?` (troco ${fmt(v.troco)})`:''}\n\nObrigado pela preferência! 🧡`; }
 function recibo(v){
   const c=v.clienteId?cli(v.clienteId):null; const tel=(c?.telefone||'').replace(/\D/g,'');
   const wa='https://wa.me/'+(tel?(tel.length<=11?'55'+tel:tel):'')+'?text='+encodeURIComponent(reciboTxt(v));
@@ -858,7 +859,7 @@ function vFinanceiro(){
 function verVenda(id){ const v=S.vendas.find(x=>x.id===id);
   modal(`<div class="row between"><h2>Venda nº ${v.num}</h2><button class="ghost" onclick="closeModal()">✕</button></div><p class="mu">${dtbr(v.data)} · ${v.pagamento}${v.clienteNome?' · '+esc(v.clienteNome):''} ${v.status==='cancelada'?'<span class="badge low">CANCELADA</span>':''}</p>${v.status==='cancelada'?`<p class="mu">Cancelada em ${dtbr(v.canceladaEm)}${v.motivoCancel?' · motivo: '+esc(v.motivoCancel):''}</p>`:''}
   <table>${v.itens.map(i=>`<tr><td>${i.qtd}x ${esc(i.nome)}${i.desc?' <span class="badge or">desc.</span>':''}<div class="mu">${fmt(i.preco)} · custo ${fmt(i.custo)}</div></td><td class="r">${fmt(i.preco*i.qtd)}</td></tr>`).join('')}
-  ${v.descontoExtra?`<tr><td>Desconto extra</td><td class="r neg">-${fmt(v.descontoExtra)}</td></tr>`:''}<tr class="sum"><td>Total</td><td class="r">${fmt(v.total)}</td></tr>${v.taxaValor?`<tr><td class="mu">Taxa da maquininha (${String(v.taxaPct).replace('.',',')}%)</td><td class="r neg">-${fmt(v.taxaValor)}</td></tr>`:''}<tr><td class="mu">Lucro da venda</td><td class="r pos">${fmt(v.lucro)}</td></tr></table><br>
+  ${v.descontoExtra?`<tr><td>Desconto extra</td><td class="r neg">-${fmt(v.descontoExtra)}</td></tr>`:''}${v.acrescimo?`<tr><td>Valor a mais (cliente deixou)</td><td class="r pos">+${fmt(v.acrescimo)}</td></tr>`:''}<tr class="sum"><td>Total</td><td class="r">${fmt(v.total)}</td></tr>${v.taxaValor?`<tr><td class="mu">Taxa da maquininha (${String(v.taxaPct).replace('.',',')}%)</td><td class="r neg">-${fmt(v.taxaValor)}</td></tr>`:''}<tr><td class="mu">Lucro da venda</td><td class="r pos">${fmt(v.lucro)}</td></tr></table><br>
   <button class="btn big green" onclick="closeModal();recibo(S.vendas.find(x=>x.id==='${v.id}'))">📲 Comprovante</button>
   ${v.status!=='cancelada'?`<br><br><button class="btn big red" onclick="cancelarVenda('${v.id}')">Cancelar venda (devolve estoque)</button>`:''}`); }
 function cancelarVenda(id){ const v=S.vendas.find(x=>x.id===id); if(!v||v.status==='cancelada') return;
@@ -942,7 +943,7 @@ function delCli(id){ if(!confirm('Excluir cliente?')) return; S.clientes=S.clien
 function rowsAll(){
   return {
     Produtos:S.produtos.map(p=>({Nome:p.nome,Codigo:p.codigo,Categoria:p.categoria,Unidade:p.unidade,Custo_Compra:+(p.custoCompra??p.custo),ICMS_pct:+p.icms||0,Frete_un:+p.frete||0,Custo_Real:+p.custo,Preco_Venda:+p.preco,Preco_Desconto:+p.precoDesc||'',Margem_pct:+p.preco?r2((p.preco-p.custo)/p.preco*100):0,Estoque:+p.estoque,Estoque_Min:+p.estoqueMin,Valor_Estoque_Custo:r2(Math.max(0,p.estoque)*p.custo),Ativo:p.ativo!==false?'sim':'não'})),
-    Vendas:S.vendas.map(v=>({Numero:v.num,Data:dtbr(v.data),Cliente:v.clienteNome,Pagamento:v.pagamento,Subtotal:v.subtotal,Desconto_Extra:v.descontoExtra,Total:v.total,Custo:v.custoTotal,Taxa_Maquininha:v.taxaValor||0,Lucro:v.lucro,Status:v.status})),
+    Vendas:S.vendas.map(v=>({Numero:v.num,Data:dtbr(v.data),Cliente:v.clienteNome,Pagamento:v.pagamento,Subtotal:v.subtotal,Desconto_Extra:v.descontoExtra,Valor_a_Mais:v.acrescimo||0,Total:v.total,Custo:v.custoTotal,Taxa_Maquininha:v.taxaValor||0,Lucro:v.lucro,Status:v.status})),
     Itens_Vendidos:S.vendas.flatMap(v=>v.itens.map(i=>({Venda:v.num,Data:dtbr(v.data),Produto:i.nome,Codigo:i.codigo,Qtd:i.qtd,Preco_Unit:i.preco,Usou_Desconto:i.desc?'sim':'não',Custo_Unit:i.custo,Total:r2(i.preco*i.qtd),Lucro:r2((i.preco-i.custo)*i.qtd),Status:v.status}))),
     Despesas:S.despesas.slice().sort((a,b)=>a.data.localeCompare(b.data)).map(d=>({Data:dbr(d.data),Descricao:d.descricao,Categoria:d.categoria,Valor:d.valor})),
     Clientes:S.clientes.map(c=>({Nome:c.nome,WhatsApp:c.telefone,Tipo:c.tipo,Saldo_Fiado:c.saldo,Obs:c.obs})),
@@ -1024,7 +1025,7 @@ const ACT={
   qty:el=>{ const c=UI.cart[+el.dataset.i]; c.qtd=r2(c.qtd+ +el.dataset.d); if(c.qtd<=0) UI.cart.splice(+el.dataset.i,1); render(); },
   togDesc:el=>{ const c=UI.cart[+el.dataset.i]; c.desc=!c.desc; render(); },
   rmItem:el=>{ UI.cart.splice(+el.dataset.i,1); render(); },
-  clearCart:()=>{ if(confirm('Limpar carrinho?')){ UI.cart=[]; UI.descExtra=''; if(UI.cmode==='orc') UI.orcEdit=''; else UI.orcId=''; render(); } },
+  clearCart:()=>{ if(confirm('Limpar carrinho?')){ UI.cart=[]; UI.descExtra=''; UI.acresc=''; if(UI.cmode==='orc') UI.orcEdit=''; else UI.orcId=''; render(); } },
   pag:el=>{ UI.pag=el.dataset.p; UI.taxa=taxaPadrao(UI.pag); render(); },
   finalizar:()=>{ const t=cartTotals(); if(!S.config.estoqueNegativo){ const f=UI.cart.find(c=>c.pid&&+prod(c.pid).estoque<c.qtd); if(f) return toast('Estoque insuficiente: '+prod(f.pid).nome); } finalizar(); },
   avulso:()=>modal(`<h2>Item avulso</h2><p class="mu">Para algo sem cadastro (ex.: frete, serviço, areia por lata).</p><label>Descrição</label><input id="av_n"><div class="grid"><div><label>Preço (R$)</label><input id="av_p" inputmode="decimal"></div><div><label>Custo (R$)</label><input id="av_c" inputmode="decimal" placeholder="0"></div></div><label>Quantidade</label><input id="av_q" inputmode="decimal" value="1"><br><br><button class="btn big" onclick="const n=$('#av_n').value.trim(),p=num($('#av_p').value);if(!n||!p)return toast('Preencha descrição e preço');UI.cart.push({pid:null,nome:n,preco:p,custo:num($('#av_c').value),qtd:num($('#av_q').value)||1});closeModal();render()">Adicionar</button>`),
