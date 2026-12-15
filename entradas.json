@@ -1047,6 +1047,35 @@
      "mg": 45
     }
    ]
+  },
+  {
+   "id": "nf-mangueiras-2026-12-07",
+   "data": "2026-12-15",
+   "fornecedor": "Fornecedor mangueiras (Guarulhos-SP)",
+   "nota": "",
+   "descricao": "NF mangueiras 38mm (07/12/2026)",
+   "auto": true,
+   "total": 494.5,
+   "itens": [
+    {
+     "nome": "Mangueira azul ecológica p/ piscina 38mm (1 1/2\") — por metro",
+     "codigo": "",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "m",
+     "qtd": 50,
+     "custo": 3.99,
+     "preco": 6.5
+    },
+    {
+     "nome": "Mangueira siliconada azul e transparente p/ piscina 38mm (1 1/2\") — por metro",
+     "codigo": "",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "m",
+     "qtd": 50,
+     "custo": 5.9,
+     "preco": 9.5
+    }
+   ]
   }
  ]
 }
