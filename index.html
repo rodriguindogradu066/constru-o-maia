@@ -734,6 +734,7 @@ function entAuto(e){ const agora=new Date().toISOString(); const c4=v=>Math.roun
     if(!p){ const pv=+i.preco?+i.preco:(c&&i.mg?precoBonito(c/(1-i.mg/100)):0);
       p={id:'e-'+e.id+'-'+k,nome:i.nome,codigo:String(i.codigo||''),categoria:i.categoria||'',unidade:i.unidade||'un',custoCompra:c,icms:0,frete:0,custo:c,preco:pv,precoDesc:0,estoque:q,estoqueMin:Math.max(1,Math.round(q*0.2)),ativo:true,criado:agora,foto:fotoRepo(i.codigo,i.nome),entradas:[e.id]};
       S.produtos.push(p); }
+    else if(i.ajusteCusto){ p.custo=c; if(i.frete!=null) p.frete=+i.frete; if(+i.preco) p.preco=+i.preco; (p.entradas??=[]).push(e.id); }
     else if(!c&&!q){ if(+i.preco) p.preco=+i.preco; (p.entradas??=[]).push(e.id); }
     else { if(daFoto.has(p.id)){ p.estoque=Math.max(+p.estoque||0,q); p.custo=c; }
       else { p.custo=+p.estoque>0&&+p.custo>0?c4((p.estoque*p.custo+q*c)/(+p.estoque+q)):c; p.estoque=r2((+p.estoque||0)+q); }

@@ -1076,6 +1076,39 @@
      "preco": 9.5
     }
    ]
+  },
+  {
+   "id": "frete-mangueiras-2026-12-15",
+   "data": "2026-12-15",
+   "fornecedor": "Radlog Transportes",
+   "nota": "",
+   "descricao": "Frete R$ 243,00 das mangueiras",
+   "auto": true,
+   "total": 0,
+   "itens": [
+    {
+     "nome": "Mangueira azul ecológica p/ piscina 38mm (1 1/2\") — por metro",
+     "codigo": "",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "m",
+     "qtd": 0,
+     "custo": 5.9507,
+     "frete": 1.9607,
+     "preco": 9.6,
+     "ajusteCusto": true
+    },
+    {
+     "nome": "Mangueira siliconada azul e transparente p/ piscina 38mm (1 1/2\") — por metro",
+     "codigo": "",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "m",
+     "qtd": 0,
+     "custo": 8.7993,
+     "frete": 2.8993,
+     "preco": 14.2,
+     "ajusteCusto": true
+    }
+   ]
   }
  ]
 }
