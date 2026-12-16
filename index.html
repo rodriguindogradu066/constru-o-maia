@@ -958,10 +958,96 @@ function resumoMensal(){ const m={}; const key=d=>dstr(cicloIni(new Date(d)));
   S.despesas.forEach(d=>{ const k=key(d.data+'T12:00:00'); m[k]??={f:0,c:0,t:0,d:0,n:0}; m[k].d+=d.valor; });
   return Object.keys(m).sort().map(k=>{ const a=new Date(k+'T12:00:00'), b=new Date(addMes(a,1)-864e5), x=m[k];
     return {Mes_da_loja:a.toLocaleDateString('pt-BR')+' a '+b.toLocaleDateString('pt-BR'),Vendas:x.n,Faturamento:r2(x.f),Custo_Mercadoria:r2(x.c),Taxas_Maquininha:r2(x.t),Lucro_Bruto:r2(x.f-x.c-x.t),Despesas:r2(x.d),Lucro_Liquido:r2(x.f-x.c-x.t-x.d)}; }); }
-async function exportXlsx(){ try{ await loadScript(LIB_XLSX);}catch(e){ return toast('Precisa de internet para gerar o Excel'); }
-  const wb=XLSX.utils.book_new(); const R=rowsAll();
-  for(const [n,rows] of Object.entries(R)){ const ws=XLSX.utils.json_to_sheet(rows.length?rows:[{}]); ws['!cols']=Object.keys(rows[0]||{}).map(k=>({wch:Math.max(10,k.length+2)})); XLSX.utils.book_append_sheet(wb,ws,n); }
-  XLSX.writeFile(wb,`maia-piscina-construcao-${dstr(new Date())}.xlsx`); toast('Planilha gerada'); }
+const LIB_XLSXSTYLE='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+async function exportXlsx(){ try{ await loadScript(LIB_XLSXSTYLE);}catch(e){ return toast('Precisa de internet para gerar o Excel'); }
+  toast('Gerando planilha…',1500);
+  const GR='FF242629', OR='FFF07819', CL='FFFFF4EC', ZB='FFF7F7F8', BR='FFDDDDDD', VD='FF1E7B45', VM='FFC0392B', AM='FFFFF3CD';
+  const MO='"R$" #,##0.00;[Red]-"R$" #,##0.00', PC='0.0%', DT='dd/mm/yyyy', DH='dd/mm/yyyy hh:mm';
+  const wb=new ExcelJS.Workbook(); wb.creator=S.config.loja; wb.created=new Date();
+  const loja=S.config.loja||'Maia Piscina e Construção';
+  const vs=S.vendas.filter(v=>v.status!=='cancelada');
+  const [ma,mb]=range('mes'); const vm=vs.filter(v=>{const d=new Date(v.data);return d>=ma&&d<mb;});
+  const dm=S.despesas.filter(d=>{const x=new Date(d.data+'T12:00:00');return x>=ma&&x<mb;});
+  const fimTxt=d=>new Date(d-864e5).toLocaleDateString('pt-BR');
+  const brd={top:{style:'thin',color:{argb:BR}},bottom:{style:'thin',color:{argb:BR}},left:{style:'thin',color:{argb:BR}},right:{style:'thin',color:{argb:BR}}};
+  function cab(ws,titulo,sub,ncol){ ws.mergeCells(1,1,1,ncol); const c=ws.getCell(1,1); c.value=`${loja.toUpperCase()}  ·  ${titulo}`; c.font={bold:true,size:15,color:{argb:'FFFFFFFF'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:GR}}; c.alignment={vertical:'middle',indent:1}; ws.getRow(1).height=30;
+    ws.mergeCells(2,1,2,ncol); const s=ws.getCell(2,1); s.value=sub; s.font={italic:true,size:10,color:{argb:'FF555555'}}; s.fill={type:'pattern',pattern:'solid',fgColor:{argb:CL}}; s.alignment={indent:1}; s.border={bottom:{style:'medium',color:{argb:OR}}}; }
+  function tabela(ws,lin,cols,rows,opt={}){ // cols:[{h,k,w,f,al}]
+    const hr=ws.getRow(lin); cols.forEach((c,i)=>{ const x=hr.getCell(i+1); x.value=c.h; x.font={bold:true,color:{argb:'FFFFFFFF'}}; x.fill={type:'pattern',pattern:'solid',fgColor:{argb:opt.cor||OR}}; x.alignment={vertical:'middle',horizontal:'center',wrapText:true}; x.border=brd; if(c.w) ws.getColumn(i+1).width=Math.max(ws.getColumn(i+1).width||0,c.w); }); hr.height=22;
+    rows.forEach((r,j)=>{ const row=ws.getRow(lin+1+j); cols.forEach((c,i)=>{ const x=row.getCell(i+1); x.value=typeof c.k==='function'?c.k(r,j):r[c.k]; if(c.f) x.numFmt=c.f; x.border=brd; x.alignment={vertical:'middle',horizontal:c.al||(c.f?'right':'left')}; if(j%2) x.fill={type:'pattern',pattern:'solid',fgColor:{argb:ZB}}; }); if(opt.pinta) opt.pinta(row,r,j); });
+    if(opt.total&&rows.length){ const tr=ws.getRow(lin+rows.length+1); cols.forEach((c,i)=>{ const x=tr.getCell(i+1); x.border=brd; x.font={bold:true}; x.fill={type:'pattern',pattern:'solid',fgColor:{argb:CL}}; if(i===0) x.value='TOTAL'; else if(c.soma){ const L=ws.getColumn(i+1).letter; x.value={formula:`SUM(${L}${lin+1}:${L}${lin+rows.length})`}; x.numFmt=c.f; x.alignment={horizontal:'right'}; } }); }
+    if(opt.filtro&&rows.length) ws.autoFilter={from:{row:lin,column:1},to:{row:lin+rows.length,column:cols.length}};
+    return lin+rows.length+(opt.total?2:1); }
+  // ranking de produtos
+  function ranking(lista){ const m={}; lista.forEach(v=>v.itens.forEach(i=>{ const p=i.pid?prod(i.pid):null; const k=i.pid||i.nome; const r=m[k]??={nome:i.nome,cat:p?.categoria||'',un:p?.unidade||'un',qtd:0,fat:0,custo:0,vendas:new Set()}; r.qtd+=+i.qtd; r.fat+=i.preco*i.qtd; r.custo+=(+i.custo||0)*i.qtd; r.vendas.add(v.id); }));
+    const L=Object.values(m).map(r=>({...r,lucro:r.fat-r.custo,mg:r.fat?(r.fat-r.custo)/r.fat:0,nv:r.vendas.size})); const tf=sum(L,'fat')||1; L.forEach(r=>r.part=r.fat/tf); return L.sort((a,b)=>b.fat-a.fat); }
+  const medalha=j=>j===0?'🥇 1º':j===1?'🥈 2º':j===2?'🥉 3º':(j+1)+'º';
+  const colsRank=[{h:'Posição',k:(r,j)=>medalha(j),w:9,al:'center'},{h:'Produto',k:'nome',w:46},{h:'Categoria',k:'cat',w:20},{h:'Qtd vendida',k:r=>r2(r.qtd),w:12,f:'#,##0.##'},{h:'Un',k:'un',w:6,al:'center'},{h:'Faturamento',k:r=>r2(r.fat),w:15,f:MO,soma:1},{h:'Lucro',k:r=>r2(r.lucro),w:14,f:MO,soma:1},{h:'Margem',k:'mg',w:10,f:PC},{h:'% do faturamento',k:'part',w:14,f:PC},{h:'Nº vendas',k:'nv',w:10,f:'0'}];
+  const pintaTop=(row,r,j)=>{ if(j<3) for(let i=1;i<=10;i++){ row.getCell(i).fill={type:'pattern',pattern:'solid',fgColor:{argb:AM}}; row.getCell(i).font={bold:true}; } };
+
+  // ===== 1. PAINEL =====
+  const pn=wb.addWorksheet('Painel',{views:[{showGridLines:false}],properties:{tabColor:{argb:OR}}});
+  cab(pn,'PAINEL DO MÊS',`Mês da loja: ${ma.toLocaleDateString('pt-BR')} a ${fimTxt(mb)}   ·   Gerado em ${new Date().toLocaleString('pt-BR')}`,10);
+  const fat=sum(vm,'total'), cus=sum(vm,'custoTotal'), tx=sum(vm,v=>+v.taxaValor||0), dsp=sum(dm,'valor');
+  const est=S.produtos.filter(p=>p.ativo!==false); const fiado=sum(S.clientes,c=>+c.saldo>0?+c.saldo:0);
+  const kpis=[['Faturamento',fat,MO],['Lucro bruto',fat-cus-tx,MO],['Despesas',dsp,MO],['Lucro líquido',fat-cus-tx-dsp,MO],['Nº de vendas',vm.length,'0'],['Ticket médio',vm.length?fat/vm.length:0,MO],['Margem bruta',fat?(fat-cus-tx)/fat:0,PC],['Taxas da maquininha',tx,MO],['Fiado a receber',fiado,MO],['Estoque (valor de custo)',sum(est,p=>Math.max(0,+p.estoque||0)*(+p.custo||0)),MO]];
+  [1,2,3,4,5,6,7,8,9,10].forEach(i=>pn.getColumn(i).width=16); pn.getColumn(2).width=40;
+  kpis.forEach(([t,v,f],i)=>{ const col=1+(i%5)*2, lin=4+Math.floor(i/5)*3; pn.mergeCells(lin,col,lin,col+1); pn.mergeCells(lin+1,col,lin+1,col+1);
+    const a=pn.getCell(lin,col); a.value=t; a.font={size:10,bold:true,color:{argb:'FF666666'}}; a.fill={type:'pattern',pattern:'solid',fgColor:{argb:CL}}; a.alignment={horizontal:'center'};
+    const b=pn.getCell(lin+1,col); b.value=r2(v); if(f===PC) b.value=v; b.numFmt=f; b.font={size:16,bold:true,color:{argb:(t.startsWith('Lucro')&&v<0)?VM:(t.startsWith('Lucro')?VD:GR)}}; b.alignment={horizontal:'center',vertical:'middle'}; pn.getRow(lin+1).height=28;
+    [a,b].forEach(x=>x.border={left:{style:'thin',color:{argb:OR}},right:{style:'thin',color:{argb:OR}},top:x===a?{style:'thin',color:{argb:OR}}:undefined,bottom:x===b?{style:'thin',color:{argb:OR}}:undefined}); });
+  pn.getColumn(1).width=16; pn.getColumn(2).width=16;
+  let l=11; pn.mergeCells(l,1,l,10); Object.assign(pn.getCell(l,1),{value:'🏆 TOP 10 CAMPEÕES DE VENDA — MÊS DA LOJA'}); pn.getCell(l,1).font={bold:true,size:13,color:{argb:GR}};
+  l=tabela(pn,l+1,colsRank,ranking(vm).slice(0,10),{pinta:pintaTop,cor:GR})+1;
+  pn.mergeCells(l,1,l,10); pn.getCell(l,1).value='⭐ TOP 10 DESDE A ABERTURA'; pn.getCell(l,1).font={bold:true,size:13,color:{argb:GR}};
+  l=tabela(pn,l+1,colsRank,ranking(vs).slice(0,10),{pinta:pintaTop,cor:GR})+1;
+  const pg={}; vm.forEach(v=>{pg[v.pagamento]=(pg[v.pagamento]||0)+v.total;});
+  pn.mergeCells(l,1,l,10); pn.getCell(l,1).value='💳 VENDAS POR FORMA DE PAGAMENTO — MÊS DA LOJA'; pn.getCell(l,1).font={bold:true,size:13,color:{argb:GR}};
+  tabela(pn,l+1,[{h:'Forma',k:'f'},{h:'Valor',k:'v',f:MO,soma:1},{h:'%',k:'p',f:PC}],Object.entries(pg).sort((a,b)=>b[1]-a[1]).map(([f,v])=>({f,v:r2(v),p:fat?v/fat:0})),{total:1,cor:GR});
+  pn.getColumn(2).width=40;
+
+  // ===== 2. CAMPEÕES =====
+  const cp=wb.addWorksheet('Campeões',{views:[{state:'frozen',ySplit:3,showGridLines:false}],properties:{tabColor:{argb:'FFE0A800'}}});
+  cab(cp,'RANKING DE PRODUTOS MAIS VENDIDOS','Todas as vendas desde a abertura (vendas canceladas não contam) · ordenado por faturamento',10);
+  tabela(cp,3,colsRank,ranking(vs),{pinta:pintaTop,total:1,filtro:1});
+
+  // ===== 3. VENDAS =====
+  const vw=wb.addWorksheet('Vendas',{views:[{state:'frozen',ySplit:3}],properties:{tabColor:{argb:VD}}});
+  cab(vw,'VENDAS','Todas as vendas · as canceladas aparecem em vermelho e não somam no total',12);
+  const VS=S.vendas.slice().sort((a,b)=>a.data.localeCompare(b.data));
+  tabela(vw,3,[{h:'Nº',k:'num',w:7,f:'0',al:'center'},{h:'Data',k:v=>new Date(v.data),w:17,f:DH},{h:'Cliente',k:v=>v.clienteNome||'—',w:24},{h:'Pagamento',k:'pagamento',w:12,al:'center'},{h:'Itens',k:v=>v.itens.length,w:7,f:'0'},{h:'Subtotal',k:v=>v.subtotal??v.total,w:13,f:MO},{h:'Desconto',k:v=>v.descontoExtra||0,w:12,f:MO},{h:'Valor a mais',k:v=>v.acrescimo||0,w:12,f:MO},{h:'Total',k:v=>v.status==='cancelada'?0:v.total,w:13,f:MO,soma:1},{h:'Custo',k:v=>v.status==='cancelada'?0:v.custoTotal,w:13,f:MO,soma:1},{h:'Taxa maquininha',k:v=>v.status==='cancelada'?0:(v.taxaValor||0),w:13,f:MO,soma:1},{h:'Lucro',k:v=>v.status==='cancelada'?0:v.lucro,w:13,f:MO,soma:1}],VS,
+    {total:1,filtro:1,pinta:(row,v)=>{ if(v.status==='cancelada') row.eachCell(c=>{c.font={color:{argb:VM},strike:true};}); }});
+
+  // ===== 4. ITENS VENDIDOS =====
+  const iv=wb.addWorksheet('Itens vendidos',{views:[{state:'frozen',ySplit:3}]});
+  cab(iv,'ITENS VENDIDOS','Cada produto de cada venda · use o filtro do cabeçalho para ver um produto ou um dia',9);
+  const IT=[]; VS.filter(v=>v.status!=='cancelada').forEach(v=>v.itens.forEach(i=>IT.push({v,i})));
+  tabela(iv,3,[{h:'Data',k:x=>new Date(x.v.data),w:17,f:DH},{h:'Venda nº',k:x=>x.v.num,w:9,f:'0',al:'center'},{h:'Produto',k:x=>x.i.nome,w:46},{h:'Qtd',k:x=>+x.i.qtd,w:8,f:'#,##0.##'},{h:'Preço un.',k:x=>x.i.preco,w:12,f:MO},{h:'Total',k:x=>r2(x.i.preco*x.i.qtd),w:13,f:MO,soma:1},{h:'Custo',k:x=>r2((+x.i.custo||0)*x.i.qtd),w:13,f:MO,soma:1},{h:'Lucro',k:x=>r2((x.i.preco-(+x.i.custo||0))*x.i.qtd),w:13,f:MO,soma:1},{h:'Pagamento',k:x=>x.v.pagamento,w:12,al:'center'}],IT,{total:1,filtro:1});
+
+  // ===== 5. ESTOQUE =====
+  const es=wb.addWorksheet('Estoque',{views:[{state:'frozen',ySplit:3}],properties:{tabColor:{argb:'FF2E86C1'}}});
+  cab(es,'ESTOQUE','Vermelho = zerado · amarelo = repor (abaixo do mínimo)',12);
+  const ES=est.slice().sort((a,b)=>(a.categoria||'').localeCompare(b.categoria||'')||a.nome.localeCompare(b.nome));
+  const st=p=>+p.estoque<=0?'ZERADO':(+p.estoque<=(+p.estoqueMin||0)?'REPOR':'OK');
+  tabela(es,3,[{h:'Produto',k:'nome',w:46},{h:'Código',k:p=>p.codigo||'',w:15},{h:'Categoria',k:p=>p.categoria||'',w:20},{h:'Un',k:p=>p.unidade||'un',w:6,al:'center'},{h:'Estoque',k:p=>+p.estoque||0,w:9,f:'#,##0.##'},{h:'Mínimo',k:p=>+p.estoqueMin||0,w:9,f:'#,##0.##'},{h:'Situação',k:st,w:10,al:'center'},{h:'Custo',k:p=>+p.custo||0,w:12,f:MO},{h:'Preço',k:p=>+p.preco||0,w:12,f:MO},{h:'Margem',k:p=>+p.preco?(p.preco-(+p.custo||0))/p.preco:0,w:9,f:PC},{h:'Valor em estoque (custo)',k:p=>r2(Math.max(0,+p.estoque||0)*(+p.custo||0)),w:16,f:MO,soma:1},{h:'Valor em estoque (venda)',k:p=>r2(Math.max(0,+p.estoque||0)*(+p.preco||0)),w:16,f:MO,soma:1}],ES,
+    {total:1,filtro:1,pinta:(row,p)=>{ const s=st(p); if(s!=='OK') row.eachCell(c=>{c.fill={type:'pattern',pattern:'solid',fgColor:{argb:s==='ZERADO'?'FFFADBD8':AM}};}); const c=row.getCell(7); c.font={bold:true,color:{argb:s==='OK'?VD:s==='ZERADO'?VM:'FF9A6B00'}}; }});
+
+  // ===== 6. MÊS A MÊS =====
+  const mm=wb.addWorksheet('Mês a mês',{views:[{showGridLines:false}]});
+  cab(mm,'RESULTADO MÊS A MÊS',`Mês da loja fecha todo dia ${DIAF()}`,8);
+  const RM=resumoMensal();
+  tabela(mm,3,[{h:'Mês da loja',k:'Mes_da_loja',w:26},{h:'Vendas',k:'Vendas',w:9,f:'0'},{h:'Faturamento',k:'Faturamento',w:15,f:MO,soma:1},{h:'Custo mercadoria',k:'Custo_Mercadoria',w:16,f:MO,soma:1},{h:'Taxas maquininha',k:'Taxas_Maquininha',w:15,f:MO,soma:1},{h:'Lucro bruto',k:'Lucro_Bruto',w:15,f:MO,soma:1},{h:'Despesas',k:'Despesas',w:14,f:MO,soma:1},{h:'Lucro líquido',k:'Lucro_Liquido',w:15,f:MO,soma:1}],RM,{total:1,cor:GR});
+
+  // ===== 7. DESPESAS e 8. FIADO =====
+  const dw=wb.addWorksheet('Despesas',{views:[{state:'frozen',ySplit:3}]});
+  cab(dw,'DESPESAS','',4);
+  tabela(dw,3,[{h:'Data',k:d=>new Date(d.data+'T12:00:00'),w:12,f:DT},{h:'Descrição',k:d=>d.descricao||'',w:40},{h:'Categoria',k:d=>d.categoria||'',w:18},{h:'Valor',k:d=>+d.valor||0,w:14,f:MO,soma:1}],S.despesas.slice().sort((a,b)=>a.data.localeCompare(b.data)),{total:1,filtro:1});
+  const fw=wb.addWorksheet('Fiado');
+  cab(fw,'FIADO — QUEM DEVE','',3);
+  tabela(fw,3,[{h:'Cliente',k:'nome',w:32},{h:'WhatsApp',k:c=>c.telefone||'',w:18},{h:'Deve',k:c=>+c.saldo||0,w:14,f:MO,soma:1}],S.clientes.filter(c=>+c.saldo>0).sort((a,b)=>b.saldo-a.saldo),{total:1});
+
+  const buf=await wb.xlsx.writeBuffer();
+  baixarArquivo(`${norm(loja).replace(/[^a-z0-9]+/g,'-')}-${dstr(new Date())}.xlsx`,buf,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); toast('Planilha gerada ✔'); }
 async function modeloXlsx(){ try{ await loadScript(LIB_XLSX);}catch(e){ return toast('Precisa de internet'); }
   const ws=XLSX.utils.json_to_sheet([{nome:'Cimento CP II 50kg',codigo:'7891234567890',categoria:'Cimento e Argamassa',unidade:'sc',custo:32.5,preco:42,preco_desconto:39.9,estoque:40,estoque_min:10},{nome:'Cloro granulado 10kg',codigo:'',categoria:'Piscinas - Químicos',unidade:'balde',custo:150,preco:229.9,preco_desconto:209.9,estoque:8,estoque_min:3}]);
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Produtos'); XLSX.writeFile(wb,'modelo-produtos-maia.xlsx'); }
