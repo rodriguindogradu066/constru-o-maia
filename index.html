@@ -1046,6 +1046,10 @@ async function exportXlsx(){ try{ await loadScript(LIB_XLSXSTYLE);}catch(e){ ret
   cab(fw,'FIADO — QUEM DEVE','',3);
   tabela(fw,3,[{h:'Cliente',k:'nome',w:32},{h:'WhatsApp',k:c=>c.telefone||'',w:18},{h:'Deve',k:c=>+c.saldo||0,w:14,f:MO,soma:1}],S.clientes.filter(c=>+c.saldo>0).sort((a,b)=>b.saldo-a.saldo),{total:1});
 
+  wb.worksheets.forEach(ws=>{ const fr=ws.views&&ws.views[0]&&ws.views[0].ySplit;
+    ws.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,margins:{left:0.3,right:0.3,top:0.4,bottom:0.5,header:0.2,footer:0.2}};
+    if(fr) ws.pageSetup.printTitlesRow=`${fr}:${fr}`;
+    ws.headerFooter={oddFooter:`&L${loja} — &A&RPágina &P de &N`}; });
   const buf=await wb.xlsx.writeBuffer();
   baixarArquivo(`${norm(loja).replace(/[^a-z0-9]+/g,'-')}-${dstr(new Date())}.xlsx`,buf,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); toast('Planilha gerada ✔'); }
 async function modeloXlsx(){ try{ await loadScript(LIB_XLSX);}catch(e){ return toast('Precisa de internet'); }
