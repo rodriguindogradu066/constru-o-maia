@@ -1312,11 +1312,16 @@ Como responder:
 - Seja proativo: se notar um risco nos dados (caixa ficando negativo, fiado atrasado, margem baixa, estoque parado, limite do MEI), avise mesmo que não tenham perguntado.`;
 function iaMd(t){ let h=esc(t); h=h.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm,'<b>$1</b>').replace(/^\s*[-•]\s+(.+)$/gm,'• $1').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>'); return h.replace(/\n/g,'<br>'); }
 function iaAbrir(){ const C=S.config;
-  if(!C.iaUrl){ modal(`<h3>🤖 Contador IA — falta ligar</h3><p class="mu" style="font-size:14px">O contador IA usa o Claude e precisa de um "servidorzinho" seu (grátis, no Cloudflare) que guarda a chave da API em segredo. Siga o passo a passo do arquivo <b>contador-ia/COMO-LIGAR.md</b> no seu GitHub e cole aqui o endereço que o Cloudflare te der.</p>
+  if(!C.iaUrl){ modal(`<h3>🤖 Contador IA</h3>
+    <div class="card" style="border-left:4px solid #1e7b45"><b>✅ Usar no seu plano do Claude (sem custo extra)</b>
+    <ol style="padding-left:18px;margin:8px 0;font-size:14px;line-height:1.5"><li>Toque no botão abaixo: ele <b>copia todos os dados da loja</b> e abre o Claude.</li><li>No Claude, abra um chat no projeto <b>Maia Piscinhas</b> e <b>cole</b> (segure e toque em Colar).</li><li>Escreva sua pergunta no final e envie.</li></ol>
+    <label>Sua pergunta (opcional, já vai junto)</label><input id="ia_q" placeholder="ex: quanto posso retirar este mês?">
+    <button class="btn big green" style="width:100%;margin-top:10px" onclick="iaCopiarClaude()">📋 Copiar dados e abrir o Claude</button></div>
+    <details style="margin-top:10px"><summary class="mu" style="font-size:13px">Avançado: contador dentro do sistema (usa API paga)</summary>
+    <p class="mu" style="font-size:13px">Precisa de chave da API da Anthropic (cobrada à parte do plano) e de um Worker no Cloudflare. Passo a passo em contador-ia/COMO-LIGAR.md.</p>
     <label>Endereço do Worker</label><input id="ia_url" placeholder="https://contador-maia.SEU-NOME.workers.dev">
-    <button class="btn big green" style="width:100%;margin-top:10px" onclick="(()=>{const u=$('#ia_url').value.trim();if(!/^https:\\/\\/[^\\s]+$/.test(u))return toast('Endereço inválido');S.config.iaUrl=u.replace(/\\/$/,'');save('config');iaAbrir();})()">Salvar e abrir</button>
-    <a class="btn light" style="width:100%;margin-top:8px;display:block;text-align:center" target="_blank" href="https://github.com/rodriguindogradu066/constru-o-maia/blob/main/contador-ia/COMO-LIGAR.md">Ver passo a passo</a>
-    <button class="btn light" style="width:100%;margin-top:8px" onclick="closeModal()">Fechar</button>`); return; }
+    <button class="btn light" style="width:100%;margin-top:8px" onclick="(()=>{const u=$('#ia_url').value.trim();if(!/^https:\/\/[^\s]+$/.test(u))return toast('Endereço inválido');S.config.iaUrl=u.replace(/\/$/,'');save('config');iaAbrir();})()">Salvar</button></details>
+    <button class="btn light" style="width:100%;margin-top:10px" onclick="closeModal()">Fechar</button>`); return; }
   const H=iaHist(); const sug=['Quanto posso retirar para mim este mês?','Ultrapassei o limite do MEI. O que eu faço?','Como está a saúde financeira da loja?','O que devo comprar na próxima reposição?','Meu preço está bom? Onde estou perdendo dinheiro?'];
   modal(`<div class="row between"><h3 style="margin:0">🤖 Contador IA</h3><button class="btn sm light" onclick="if(confirm('Apagar a conversa?')){iaSalvar([]);iaAbrir();}">Nova conversa</button></div>
    <div class="mu" style="font-size:12px;margin:4px 0 8px">Ele lê os dados atuais da loja a cada pergunta. Apoio para decisões; atos formais, confirme com contador registrado.</div>
@@ -1324,6 +1329,11 @@ function iaAbrir(){ const C=S.config;
    <div class="row" style="gap:6px;margin-top:8px"><textarea id="ia_in" rows="2" style="flex:1" placeholder="Escreva sua pergunta…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();iaEnviar();}"></textarea><button class="btn green" id="ia_bt" onclick="iaEnviar()">Enviar</button></div>
    <div class="row between" style="margin-top:8px"><button class="btn sm light" onclick="if(confirm('Desligar o contador IA deste aparelho?')){S.config.iaUrl='';save('config');closeModal();}">Configurar</button><button class="btn sm light" onclick="closeModal()">Fechar</button></div>`);
   const b=$('#ia_box'); b.scrollTop=b.scrollHeight; }
+function iaCopiarClaude(){ const q=($('#ia_q')?.value||'').trim();
+  const txt=`Você é o contador da minha loja. Siga estas regras:\n${IA_SISTEMA}\n\n${iaContexto()}\n\n# MINHA PERGUNTA\n${q||'(escrevo abaixo)'}\n`;
+  const abrir=()=>window.open('https://claude.ai/new','_blank');
+  (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>{ toast('Dados copiados! Cole no chat do Claude',3500); abrir(); })
+   .catch(()=>{ modal(`<h3>Copie o texto</h3><p class="mu">Selecione tudo, copie e cole no Claude.</p><textarea style="width:100%;height:55vh">${esc(txt)}</textarea><a class="btn big green" style="display:block;text-align:center;margin-top:8px" target="_blank" href="https://claude.ai/new">Abrir o Claude</a><button class="btn light" style="width:100%;margin-top:8px" onclick="closeModal()">Fechar</button>`); }); }
 async function iaEnviar(txt){ const inp=$('#ia_in'); const q=(txt||inp?.value||'').trim(); if(!q) return; if(!N.ok||!N.f?.auth?.currentUser) return toast('Entre com sua conta Google no sistema para usar o contador IA');
   const H=iaHist(); H.push({role:'user',content:q}); iaSalvar(H); iaAbrir();
   const box=$('#ia_box'); box.insertAdjacentHTML('beforeend','<div id="ia_wait" class="mu" style="font-size:14px;padding:6px">🧮 O contador está analisando os números…</div>'); box.scrollTop=box.scrollHeight; $('#ia_bt').disabled=true;
