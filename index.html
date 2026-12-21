@@ -93,7 +93,7 @@ tr.sum td{font-weight:900;border-bottom:0;font-size:15px}
 .results .it{padding:10px 12px}
 .lock{max-width:340px;margin:40px auto;text-align:center}
 .lock input{text-align:center;font-size:24px;letter-spacing:8px}
-.seg{display:flex;background:#e6e6e9;border-radius:10px;padding:3px;margin-bottom:10px}
+.seg{display:flex;overflow-x:auto;background:#e6e6e9;border-radius:10px;padding:3px;margin-bottom:10px}
 .seg button{flex:1;border:0;background:none;padding:8px;border-radius:8px;font:700 13px var(--ff);cursor:pointer;color:var(--tx)}
 .seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .checkout{position:fixed;left:0;right:0;bottom:64px;z-index:19;background:var(--gr);color:#fff;display:flex;align-items:center;gap:10px;padding:10px 14px;box-shadow:0 -6px 18px rgba(0,0,0,.18)}
@@ -816,10 +816,11 @@ function entConfirmar(){ const R=S.rascunho; const its=R.itens;
 
 /* ================= TELA: financeiro ================= */
 function vFinanceiro(){
-  const seg=[['caixa','Caixa'],['resumo','Resumo'],['vendas','Vendas'],['itens','Produtos vendidos'],['despesas','Despesas'],['fiado','Fiado']];
+  const seg=[['caixa','Caixa'],['contador','Contador'],['resumo','Resumo'],['vendas','Vendas'],['itens','Produtos vendidos'],['despesas','Despesas'],['fiado','Fiado']];
   let h=`<h2>Financeiro</h2><div class="seg">${seg.map(([k,l])=>`<button class="${UI.fsub===k?'on':''}" data-act="fsub" data-s="${k}">${l}</button>`).join('')}</div>`;
   if(UI.fsub==='fiado') return h+vFiado();
   if(UI.fsub==='caixa') return h+vCaixas();
+  if(UI.fsub==='contador') return h+vContador();
   h+=periodChips();
   const [a,b]=range(UI.periodo); const c=calc(a,b);
   if(UI.fsub==='resumo'){
@@ -1176,6 +1177,103 @@ function caixaImprimir(ds){ const D=caixaDados(ds), cx=caixaDoDia(ds); const nq=
 function vCaixas(){ const L=(S.caixas||[]).slice().sort((a,b)=>b.data.localeCompare(a.data)); const hoje=dstr(new Date()); const ch=caixaDoDia(hoje);
   return `<button class="btn big ${ch?'light':'green'}" style="width:100%;margin:8px 0" onclick="caixaAbrir()">${ch?'✅ Caixa de hoje fechado — ver / atualizar':'🔒 Fechar caixa de hoje'}</button>
   <div class="card list">${L.length?L.map(c=>`<div class="it" onclick="caixaAbrir('${c.data}')"><div class="grow"><div class="nm" style="text-transform:capitalize">${new Date(c.data+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'})}</div><div class="mu">${c.nVendas} vendas · lucro ${fmt(c.lucro)}${c.diferenca==null?'':Math.abs(c.diferenca)<0.01?' · ✅ bateu':c.diferenca>0?' · sobrou '+fmt(c.diferenca):' · <span class="neg">faltou '+fmt(-c.diferenca)+'</span>'}</div></div><b>${fmt(c.faturamento)}</b></div>`).join(''):'<div class="empty">Nenhum caixa fechado ainda</div>'}</div>`; }
+
+/* ================= CONTADOR — fluxo de caixa, MEI e alertas ================= */
+const LIMITE_MEI_PADRAO=81000, DAS_PADRAO=82.05;
+function contDados(){ const hoje=new Date(); const t0=new Date(hoje); t0.setHours(0,0,0,0); const C=S.config;
+  // médias dos últimos 30 dias (ou desde a 1ª venda, se a loja tem menos de 30 dias)
+  const vsAll=S.vendas.filter(v=>v.status!=='cancelada'); const prim=vsAll.length?new Date(vsAll.reduce((m,v)=>v.data<m?v.data:m,vsAll[0].data)):t0;
+  const dias=Math.max(1,Math.min(30,Math.ceil((t0.getTime()+864e5-prim)/864e5))); const a30=new Date(t0.getTime()-(dias-1)*864e5), b30=new Date(t0.getTime()+864e5);
+  const r=calc(a30,b30); const fiado30=sum(r.vs.filter(v=>v.pagamento==='Fiado'),'total');
+  const recDia=(r.fat-fiado30-r.taxas)/dias, repDia=r.custo/dias;
+  const recFiadoDia=sum((S.recebimentos||[]).filter(x=>new Date(x.data)>=a30),'valor')/dias;
+  // despesas fixas mensais estimadas = despesas do último mês da loja (sem as já lançadas no futuro)
+  const [ma,mb]=range('mes'), [pa,pb]=prevRange('mes'); const dPrev=sum(despesasEm(pa,pb),'valor'), dAtual=sum(despesasEm(ma,mb),'valor');
+  const despMes=Math.max(dPrev,dAtual); const despDia=despMes/30;
+  // contas a pagar = despesas lançadas com data futura
+  const futuras=S.despesas.filter(d=>d.data>dstr(t0)).sort((x,y)=>x.data.localeCompare(y.data));
+  // saldo informado
+  const saldo=+C.saldoCaixa||0, saldoData=C.saldoData||'';
+  // DAS
+  const das=+C.dasValor||DAS_PADRAO; const venc=new Date(hoje.getFullYear(),hoje.getMonth()+(hoje.getDate()>20?1:0),20);
+  const compDAS=new Date(venc.getFullYear(),venc.getMonth()-1,1); const compTxt=compDAS.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+  const dasPago=S.despesas.some(d=>d.categoria==='Impostos'&&/das|mei/i.test(d.descricao||'')&&new Date(d.data+'T12:00:00')>=new Date(venc.getFullYear(),venc.getMonth(),1)&&new Date(d.data+'T12:00:00')<=venc);
+  // projeção 4 semanas
+  const sem=[]; let s=saldo;
+  for(let w=0;w<4;w++){ const ia=new Date(t0.getTime()+w*7*864e5), ib=new Date(ia.getTime()+7*864e5);
+    const lanc=sum(futuras.filter(d=>{const x=new Date(d.data+'T12:00:00');return x>=ia&&x<ib;}),'valor');
+    const temDAS=venc>=ia&&venc<ib&&!dasPago&&!futuras.some(d=>/das/i.test(d.descricao||'')); const fixas=Math.max(0,despDia*7-lanc*0); 
+    const ent=r2((recDia+recFiadoDia)*7), sai=r2(repDia*7+lanc+(temDAS?das:0)+(futuras.length?0:despDia*7));
+    s=r2(s+ent-sai); sem.push({ia,ib,ent,rep:r2(repDia*7),lanc:r2(lanc+(futuras.length?0:despDia*7)),das:temDAS?das:0,sai,saldo:s}); }
+  // fiado (contas a receber) com idade
+  const rec=S.clientes.filter(c=>+c.saldo>0).map(c=>{ const ult=S.vendas.filter(v=>v.clienteId===c.id&&v.pagamento==='Fiado'&&v.status!=='cancelada').map(v=>v.data).sort()[0]; const idade=ult?Math.floor((hoje-new Date(ult))/864e5):0; return {c,saldo:+c.saldo,idade}; }).sort((x,y)=>y.idade-x.idade);
+  const aging={'0–30 dias':0,'31–60 dias':0,'mais de 60 dias':0}; rec.forEach(x=>aging[x.idade<=30?'0–30 dias':x.idade<=60?'31–60 dias':'mais de 60 dias']+=x.saldo);
+  // estoque
+  const ativos=S.produtos.filter(p=>p.ativo!==false); const vEst=sum(ativos,p=>Math.max(0,+p.estoque||0)*(+p.custo||0));
+  const diasEst=repDia?vEst/repDia:0; const ult60=new Date(t0.getTime()-60*864e5); const vendidos=new Set(); vsAll.filter(v=>new Date(v.data)>=new Date(t0.getTime()-30*864e5)).forEach(v=>v.itens.forEach(i=>vendidos.add(i.pid)));
+  const parados=ativos.filter(p=>+p.estoque>0&&!vendidos.has(p.id)&&(p.criado?new Date(p.criado)<new Date(t0.getTime()-30*864e5):true)).map(p=>({p,v:(+p.estoque||0)*(+p.custo||0)})).sort((x,y)=>y.v-x.v);
+  // MEI (ano civil)
+  const ano=hoje.getFullYear(); const ia=new Date(ano,0,1), ib=new Date(ano+1,0,1); const fatAno=sum(vendasEm(ia,ib),'total');
+  const abert=C.cnpjAbertura?new Date(C.cnpjAbertura+'-01T12:00:00'):null; let limite=+C.limiteMEI||LIMITE_MEI_PADRAO;
+  if(abert&&abert.getFullYear()===ano) limite=r2(limite/12*(12-abert.getMonth()));
+  const diasAno=Math.max(1,Math.ceil((hoje-(abert&&abert>ia?abert:ia))/864e5)); const diasRest=Math.ceil((ib-hoje)/864e5); const projAno=fatAno+(r.fat/dias)*diasRest;
+  // indicadores
+  const cobertura=(repDia+despDia)>0?saldo/(repDia+despDia):0; const margem=r.fat?r.bruto/r.fat:0;
+  // alertas
+  const al=[]; const neg=sem.find(x=>x.saldo<0);
+  if(!saldoData) al.push(['🟠','Informe o saldo atual (dinheiro na gaveta + banco) para o contador projetar seu caixa.']);
+  else if(diasDesde(saldoData)>7) al.push(['🟠',`O saldo informado é de ${diasDesde(saldoData)} dias atrás. Atualize para a projeção ficar certa.`]);
+  if(saldoData&&neg) al.push(['🔴',`Pela projeção, o caixa fica <b>negativo</b> na semana de ${neg.ia.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}. Segure compras grandes ou cobre o fiado antes.`]);
+  if(fatAno/limite>=1) al.push(['🔴',`Faturamento do ano (${fmt(fatAno)}) <b>passou o limite do MEI</b> (${fmt(limite)}). Fale com um contador sobre DAS complementar ou mudança para ME.`]);
+  else if(fatAno/limite>=0.7) al.push(['🟠',`Você já usou <b>${Math.round(fatAno/limite*100)}%</b> do limite do MEI no ano.`]);
+  else if(projAno>limite) al.push(['🟠',`No ritmo atual, o faturamento do ano chegaria a ${fmt(projAno)}, acima do limite do MEI (${fmt(limite)}).`]);
+  if(!dasPago&&Math.ceil((venc-hoje)/864e5)<=7) al.push(['🟠',`DAS de ${compTxt} (${fmt(das)}) vence dia ${venc.toLocaleDateString('pt-BR')}.`]);
+  if(aging['mais de 60 dias']>0) al.push(['🔴',`${fmt(aging['mais de 60 dias'])} de fiado com <b>mais de 60 dias</b>. Cobre esses clientes.`]);
+  else if(aging['31–60 dias']>0) al.push(['🟠',`${fmt(aging['31–60 dias'])} de fiado com mais de 30 dias.`]);
+  if(r.fat&&margem<0.25) al.push(['🟠',`Margem bruta dos últimos ${dias} dias está em ${(margem*100).toFixed(1)}%. Revise os preços dos produtos que mais vendem.`]);
+  if(parados.length&&sum(parados,'v')>300) al.push(['🟡',`${fmt(sum(parados,'v'))} parados em ${parados.length} produto(s) sem venda há 30+ dias. Pense em promoção ou kit.`]);
+  if(saldoData&&cobertura<15&&cobertura>0) al.push(['🟠',`O caixa cobre só <b>${Math.floor(cobertura)} dias</b> de reposição + despesas.`]);
+  if(!al.length) al.push(['🟢','Tudo em ordem por aqui. Continue lançando as despesas e fechando o caixa todo dia.']);
+  return {dias,r,recDia,repDia,despMes,despDia,futuras,saldo,saldoData,das,venc,compTxt,dasPago,sem,rec,aging,vEst,diasEst,parados,ano,fatAno,limite,projAno,abert,cobertura,margem,al,fiadoTotal:sum(rec,'saldo')}; }
+function vContador(){ const D=contDados(); const sm=d=>d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}); const pct=Math.min(100,D.fatAno/D.limite*100);
+  return `<div class="card" style="border-left:4px solid var(--or)"><b>🧮 Seu contador da loja</b><div class="mu" style="font-size:13px">Analisa caixa, contas e o MEI com os dados do sistema. Para decisões grandes (sair do MEI, funcionário, Receita), confirme com um contador de verdade.</div></div>
+  <h3>🚦 Alertas</h3><div class="card list">${D.al.map(([i,t])=>`<div class="it" style="cursor:default"><span style="font-size:18px">${i}</span><div class="grow">${t}</div></div>`).join('')}</div>
+  <h3>💰 Caixa atual</h3><div class="card"><div class="row between"><div><div class="mu">Saldo informado (gaveta + banco)</div><b style="font-size:22px">${fmt(D.saldo)}</b><div class="mu" style="font-size:12px">${D.saldoData?'em '+dtbr(D.saldoData):'ainda não informado'}</div></div><button class="btn" onclick="contSaldo()">Atualizar saldo</button></div>
+   ${D.saldoData?`<div class="mu" style="margin-top:6px">Cobre cerca de <b>${Math.floor(D.cobertura)} dias</b> de reposição de estoque + despesas.</div>`:''}</div>
+  <h3>📈 Projeção de caixa — próximas 4 semanas</h3><div class="card" style="overflow-x:auto"><table class="tbl" style="width:100%;font-size:13px"><tr><th style="text-align:left">Semana</th><th class="r">Entra</th><th class="r">Sai</th><th class="r">Saldo</th></tr>
+   ${D.sem.map(w=>`<tr><td>${sm(w.ia)} a ${sm(new Date(w.ib-864e5))}<div class="mu" style="font-size:11px">reposição ${fmt(w.rep)} · despesas ${fmt(w.lanc)}${w.das?' · DAS '+fmt(w.das):''}</div></td><td class="r pos" style="white-space:nowrap">${fmt(w.ent)}</td><td class="r neg" style="white-space:nowrap">-${fmt(w.sai)}</td><td class="r"><b style="color:${w.saldo<0?'#c0392b':'inherit'}">${fmt(w.saldo)}</b></td></tr>`).join('')}</table>
+   <div class="mu" style="font-size:12px;margin-top:6px">Base: média dos últimos ${D.dias} dia(s): entram ${fmt(D.recDia*7)}/semana (vendas à vista + fiado recebido − taxas) e saem ${fmt(D.repDia*7)}/semana para repor o que foi vendido.${D.futuras.length?' Despesas: as que você já lançou com data futura.':' Despesas: média do último mês ('+fmt(D.despMes)+'). Lance as contas futuras (aluguel, luz, salário) para ficar mais exato.'}</div></div>
+  <h3>📤 Contas a pagar (despesas lançadas)</h3><div class="card list">${D.futuras.length?D.futuras.slice(0,12).map(d=>`<div class="it" style="cursor:default"><div class="grow">${esc(d.descricao||'')}<div class="mu">${dbr(d.data)} · ${esc(d.categoria||'')}</div></div><b class="neg">${fmt(d.valor)}</b></div>`).join(''):'<div class="empty">Nenhuma conta futura lançada. Em Despesas, lance aluguel, luz, salário etc. com a data de vencimento.</div>'}
+   <div class="it" style="cursor:default"><div class="grow">DAS-MEI · ${esc(D.compTxt)}<div class="mu">vence ${dbr(dstr(D.venc))}</div></div>${D.dasPago?'<b class="pos">pago ✔</b>':`<button class="btn sm" onclick="contPagarDAS()">Marcar pago ${fmt(D.das)}</button>`}</div></div>
+  <h3>📥 Contas a receber (fiado)</h3><div class="card"><div class="row" style="gap:8px;flex-wrap:wrap">${Object.entries(D.aging).map(([k,v])=>`<div style="flex:1;min-width:90px;text-align:center;padding:6px;border-radius:8px;background:${k.startsWith('mais')&&v?'#fadbd8':k.startsWith('31')&&v?'#fff3cd':'#f4f4f5'}"><div class="mu" style="font-size:12px">${k}</div><b>${fmt(v)}</b></div>`).join('')}</div>
+   <div class="list" style="margin-top:6px">${D.rec.slice(0,8).map(x=>`<div class="it" style="cursor:default"><div class="grow">${esc(x.c.nome)}<div class="mu">há ${x.idade} dias</div></div><b>${fmt(x.saldo)}</b>${x.c.telefone?`<a class="btn sm light" target="_blank" href="${waLink(x.c.telefone,`Olá ${x.c.nome.split(' ')[0]}, tudo bem? Aqui é da ${S.config.loja}. Passando para lembrar do valor em aberto de ${fmt(x.saldo)}. Pode pagar por Pix ou aqui na loja. Obrigado!`)}">Cobrar</a>`:''}</div>`).join('')||'<div class="empty">Ninguém devendo 🎉</div>'}</div></div>
+  <h3>🏛️ MEI — ano ${D.ano}</h3><div class="card"><div class="row between"><span>Faturamento no ano</span><b>${fmt(D.fatAno)}</b></div>
+   <div style="height:12px;background:#eee;border-radius:6px;margin:8px 0;overflow:hidden"><div style="height:100%;width:${pct}%;background:${pct>=100?'#c0392b':pct>=70?'#e67e22':'#1e7b45'}"></div></div>
+   <div class="row between mu" style="font-size:13px"><span>${pct.toFixed(1)}% do limite</span><span>limite ${fmt(D.limite)}${D.abert&&D.abert.getFullYear()===D.ano?' (proporcional)':''}</span></div>
+   <div class="mu" style="font-size:13px;margin-top:6px">No ritmo atual, o ano fecha em cerca de <b>${fmt(D.projAno)}</b>. Declaração anual (DASN-SIMEI) do ano ${D.ano}: entregar até 31/05/${D.ano+1}.</div>
+   <button class="btn light sm" style="margin-top:8px" onclick="contMEIConfig()">Ajustar abertura do CNPJ / limite / valor do DAS</button></div>
+  <h3>📊 Indicadores (últimos ${D.dias} dias)</h3><div class="card list">
+   ${[['Margem bruta',(D.margem*100).toFixed(1)+'%'],['Ticket médio',fmt(D.r.ticket)],['Venda média por dia',fmt(D.r.fat/D.dias)],['Valor do estoque (custo)',fmt(D.vEst)],['Estoque dura cerca de',D.diasEst?Math.round(D.diasEst)+' dias':'—'],['Fiado a receber',fmt(D.fiadoTotal)],['Despesas por mês (estimado)',fmt(D.despMes)]].map(([k,v])=>`<div class="it" style="cursor:default"><div class="grow">${k}</div><b>${v}</b></div>`).join('')}</div>
+  ${D.parados.length?`<h3>🐌 Produtos parados (sem venda há 30+ dias)</h3><div class="card list">${D.parados.slice(0,8).map(x=>`<div class="it" style="cursor:default"><div class="grow">${esc(x.p.nome)}<div class="mu">${x.p.estoque} ${esc(x.p.unidade||'un')} em estoque</div></div><b>${fmt(x.v)}</b></div>`).join('')}</div>`:''}
+  <button class="btn big dark" style="width:100%;margin-top:12px" onclick="contCopiar()">📋 Copiar relatório para analisar com o Claude</button>
+  <div class="mu" style="font-size:12px;text-align:center;margin-top:4px">Cole no chat do Claude para uma análise completa de fluxo de caixa.</div>`; }
+function contSaldo(){ const v=prompt('Quanto você tem AGORA somando o dinheiro da gaveta + conta do banco da loja? (R$)',String(S.config.saldoCaixa||'').replace('.',',')); if(v===null) return; S.config.saldoCaixa=num(v); S.config.saldoData=new Date().toISOString(); save('config'); render(); }
+function contPagarDAS(){ const D=contDados(); if(!confirm(`Lançar o DAS de ${D.compTxt} (${fmt(D.das)}) como pago hoje, nas despesas?`)) return; S.despesas.push({id:uid(),descricao:'DAS-MEI '+D.compTxt,valor:D.das,data:dstr(new Date()),categoria:'Impostos'}); save('despesas'); toast('DAS lançado ✔'); render(); }
+function contMEIConfig(){ const C=S.config; const a=prompt('Mês e ano de abertura do CNPJ (ex: 2026-03). Deixe vazio se abriu antes deste ano:',C.cnpjAbertura||''); if(a===null) return; if(a&&!/^\d{4}-\d{2}$/.test(a.trim())) return toast('Use o formato ano-mês, ex: 2026-03');
+  const l=prompt('Limite anual do MEI (R$):',String(C.limiteMEI||LIMITE_MEI_PADRAO)); if(l===null) return; const d=prompt('Valor do DAS mensal (R$):',String(C.dasValor||DAS_PADRAO).replace('.',',')); if(d===null) return;
+  C.cnpjAbertura=a.trim(); C.limiteMEI=num(l)||LIMITE_MEI_PADRAO; C.dasValor=num(d)||DAS_PADRAO; save('config'); render(); }
+function contCopiar(){ const D=contDados(); const L=[];
+  L.push(`Use o agente cash-flow-manager. Analise o fluxo de caixa da minha loja (${S.config.loja}, MEI, Paraíso do Tocantins-TO) e me diga riscos de liquidez e o que fazer.`,'');
+  L.push(`Data: ${new Date().toLocaleDateString('pt-BR')}`,`Saldo atual (gaveta+banco): ${fmt(D.saldo)}${D.saldoData?' (informado em '+dtbr(D.saldoData)+')':' (não informado)'}`);
+  L.push(`Últimos ${D.dias} dias: faturamento ${fmt(D.r.fat)}, custo mercadoria ${fmt(D.r.custo)}, taxas ${fmt(D.r.taxas)}, despesas ${fmt(D.r.desp)}, lucro líquido ${fmt(D.r.liq)}, ${D.r.n} vendas, ticket ${fmt(D.r.ticket)}, margem bruta ${(D.margem*100).toFixed(1)}%`);
+  L.push(`Entrada média/semana: ${fmt(D.recDia*7)} | Reposição média/semana: ${fmt(D.repDia*7)} | Despesas/mês estimadas: ${fmt(D.despMes)}`);
+  L.push('','Projeção 4 semanas:'); D.sem.forEach(w=>L.push(`- ${w.ia.toLocaleDateString('pt-BR')}: entra ${fmt(w.ent)}, sai ${fmt(w.sai)}, saldo ${fmt(w.saldo)}`));
+  L.push('','Contas a pagar lançadas:'); (D.futuras.length?D.futuras:[{descricao:'nenhuma'}]).slice(0,15).forEach(d=>L.push(`- ${d.data?dbr(d.data)+' ':''}${d.descricao}${d.valor?' '+fmt(d.valor):''}`));
+  L.push(`DAS ${D.compTxt}: ${fmt(D.das)} vence ${dbr(dstr(D.venc))} — ${D.dasPago?'pago':'em aberto'}`);
+  L.push('',`Fiado a receber: ${fmt(D.fiadoTotal)} (${Object.entries(D.aging).map(([k,v])=>k+' '+fmt(v)).join(', ')})`);
+  L.push(`Estoque a custo: ${fmt(D.vEst)} (dura ~${Math.round(D.diasEst)} dias). Parados 30+ dias: ${fmt(sum(D.parados,'v'))} em ${D.parados.length} produtos`);
+  L.push(`MEI ${D.ano}: faturado ${fmt(D.fatAno)} de ${fmt(D.limite)} (${(D.fatAno/D.limite*100).toFixed(1)}%), projeção do ano ${fmt(D.projAno)}`);
+  const txt=L.join('\n'); (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Relatório copiado! Cole no chat do Claude',3000)).catch(()=>{ modal(`<h3>Relatório</h3><textarea style="width:100%;height:60vh">${esc(txt)}</textarea><button class="btn big" onclick="closeModal()">Fechar</button>`); }); }
 
 function modal(h){ $('#mBody').innerHTML=h; $('#modal').hidden=false; }
 function closeModal(){ $('#modal').hidden=true; $('#mBody').innerHTML=''; }
