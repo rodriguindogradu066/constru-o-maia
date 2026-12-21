@@ -1235,9 +1235,56 @@ function contDados(){ const hoje=new Date(); const t0=new Date(hoje); t0.setHour
   if(saldoData&&cobertura<15&&cobertura>0) al.push(['🟠',`O caixa cobre só <b>${Math.floor(cobertura)} dias</b> de reposição + despesas.`]);
   if(!al.length) al.push(['🟢','Tudo em ordem por aqui. Continue lançando as despesas e fechando o caixa todo dia.']);
   return {dias,r,recDia,repDia,despMes,despDia,futuras,saldo,saldoData,das,venc,compTxt,dasPago,sem,rec,aging,vEst,diasEst,parados,ano,fatAno,limite,projAno,abert,cobertura,margem,al,fiadoTotal:sum(rec,'saldo')}; }
+/* ---- Analista financeiro (DRE + semáforo) e Consultor tributário (MEI × Simples) ---- */
+const SIMPLES_ANEXO1=[[180000,0.04,0],[360000,0.073,5940],[720000,0.095,13860],[1800000,0.107,22500],[3600000,0.143,87300],[4800000,0.19,378000]];
+function simplesAnual(rbt){ if(rbt<=0) return {imp:0,ef:0,faixa:1}; const i=SIMPLES_ANEXO1.findIndex(f=>rbt<=f[0]); const k=i<0?5:i; const [,al,de]=SIMPLES_ANEXO1[k]; const ef=Math.max(0,(rbt*al-de)/rbt); return {imp:r2(rbt*ef),ef,faixa:k+1}; }
+function anDRE(){ const [a,b]=range('mes'), [pa,pb]=prevRange('mes'); const c=calc(a,b), p=calc(pa,pb);
+  const linhas=[['Receita bruta (vendas)',c.fat,p.fat,1],['(−) Descontos dados',-c.descontos,-p.descontos,0],['(−) Custo das mercadorias (CMV)',-c.custo,-p.custo,0],['(−) Taxas da maquininha',-c.taxas,-p.taxas,0],['= Lucro bruto',c.bruto,p.bruto,1],['(−) Despesas operacionais',-c.desp,-p.desp,0],['= Lucro líquido',c.liq,p.liq,1]];
+  return {a,b,pa,pb,c,p,linhas}; }
+function anSemaforo(D,R){ const c=R.c; const mb=c.fat?c.bruto/c.fat:0, ml=c.fat?c.liq/c.fat:0; const cont30=sum(D.futuras.filter(d=>new Date(d.data+'T12:00:00')<new Date(Date.now()+30*864e5)),'valor')+(D.dasPago?0:D.das);
+  const liq=cont30?D.saldo/cont30:(D.saldo>0?9:0); const pe=mb>0?c.desp/mb:0;
+  const s=(v,g,y)=>v>=g?'🟢':v>=y?'🟡':'🔴';
+  return [[s(mb,0.30,0.20),'Margem bruta',(mb*100).toFixed(1)+'%','Bom para loja de piscina/construção: acima de 30%.'],
+    [s(ml,0.10,0),'Margem líquida',(ml*100).toFixed(1)+'%','O que sobra de cada R$ 100 vendidos depois de tudo. Meta: acima de 10%.'],
+    [D.saldoData?s(liq,1.5,1):'⚪','Liquidez imediata',D.saldoData?(liq>=9?'folgada':liq.toFixed(2)):'informe o saldo','Caixa ÷ contas dos próximos 30 dias. Acima de 1,5 = tranquilo; abaixo de 1 = falta dinheiro.'],
+    [c.fat>=pe?'🟢':c.fat>=pe*0.7?'🟡':'🔴','Ponto de equilíbrio do mês',fmt(pe),`Precisa vender isso no mês para pagar as despesas. Vendido até agora: ${fmt(c.fat)}.`],
+    [D.diasEst?(D.diasEst<=60?'🟢':D.diasEst<=120?'🟡':'🔴'):'⚪','Giro do estoque',D.diasEst?Math.round(D.diasEst)+' dias':'—','Em quantos dias o estoque atual seria vendido. Até 60 dias é saudável.'],
+    [D.fiadoTotal<=c.fat*0.15?'🟢':D.fiadoTotal<=c.fat*0.3?'🟡':'🔴','Fiado sobre vendas do mês',c.fat?(D.fiadoTotal/c.fat*100).toFixed(0)+'%':'—','Dinheiro na rua. Ideal abaixo de 15% do faturamento do mês.']]; }
+function anTributos(D){ const limite=+S.config.limiteMEI||LIMITE_MEI_PADRAO; const anual=Math.max(D.projAno,D.fatAno); const das=D.das*12;
+  const sim=simplesAnual(anual); const contador=+S.config.custoContadorME||0; const exc=anual-limite;
+  let mei, meiTxt;
+  if(exc<=0){ mei=das; meiTxt='Dentro do limite: paga só o DAS fixo.'; }
+  else if(exc<=limite*0.2){ mei=das+r2(exc*0.04); meiTxt=`Passa até 20% do limite: DAS fixo + ~4% sobre o excedente (${fmt(exc)}), e vira ME no ano seguinte.`; }
+  else { mei=simplesAnual(anual).imp; meiTxt='Passa mais de 20%: perde o MEI desde janeiro e paga o Simples Nacional sobre o ano todo (com multa e juros se atrasar).'; }
+  const inssPro=r2(1621*0.11*12); return {anual,limite,das,mei,meiTxt,sim,contador,inssPro,meTotal:r2(sim.imp+inssPro+contador*12)}; }
+function anViab(){ const inv=num($('#vb_inv').value), luc=num($('#vb_luc').value); const out=$('#vb_out'); if(!inv||!luc){ out.innerHTML='<span class="mu">Preencha os dois valores.</span>'; return; }
+  const meses=inv/luc; const roi12=(luc*12-inv)/inv;
+  out.innerHTML=`Recupera o dinheiro em <b>${meses<1?'menos de 1 mês':meses.toFixed(1).replace('.',',')+' meses'}</b>. Em 12 meses o retorno é de <b style="color:${roi12>=0?'#1e7b45':'#c0392b'}">${(roi12*100).toFixed(0)}%</b> (${fmt(luc*12-inv)} de ganho líquido). ${meses<=6?'🟢 Ótimo investimento.':meses<=12?'🟡 Bom, se o lucro estimado for realista.':'🔴 Demora muito para voltar — reavalie.'}`; }
+function vAnalista(D){ const R=anDRE(), sem=anSemaforo(D,R), T=anTributos(D); const sm=d=>d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+  const vr=(x,y)=>y?((x-y)/Math.abs(y)*100):null;
+  return `<h3>📑 DRE do mês da loja <span class="mu" style="font-weight:400;font-size:13px">(analista financeiro)</span></h3><div class="card" style="overflow-x:auto"><table class="tbl" style="width:100%;font-size:13px">
+   <tr><th style="text-align:left"></th><th class="r">${sm(R.a)}–${sm(new Date(R.b-864e5))}</th><th class="r">Mês anterior</th><th class="r">Var.</th></tr>
+   ${R.linhas.map(([n,x,y,dest])=>{ const v=dest?vr(x,y):vr(Math.abs(x),Math.abs(y)); const bom=v==null?null:(dest?v>=0:v<=0); return `<tr style="${dest?'font-weight:700;background:#fff4ec':''}"><td>${n}</td><td class="r" style="white-space:nowrap">${fmt(x)}</td><td class="r mu" style="white-space:nowrap">${fmt(y)}</td><td class="r" style="color:${bom==null?'':bom?'#1e7b45':'#c0392b'}">${v==null?'—':(v>0?'+':'')+v.toFixed(0)+'%'}</td></tr>`; }).join('')}
+   <tr><td class="mu">Margem líquida</td><td class="r">${R.c.fat?(R.c.liq/R.c.fat*100).toFixed(1)+'%':'—'}</td><td class="r mu">${R.p.fat?(R.p.liq/R.p.fat*100).toFixed(1)+'%':'—'}</td><td></td></tr></table>
+   <div class="mu" style="font-size:12px;margin-top:6px">O mês atual ainda está em andamento; compare sabendo disso.</div></div>
+  <h3>🚦 Saúde financeira</h3><div class="card list">${sem.map(([i,n,v,t])=>`<div class="it" style="cursor:default"><span style="font-size:18px">${i}</span><div class="grow"><div class="nm">${n}</div><div class="mu" style="font-size:12px">${t}</div></div><b>${v}</b></div>`).join('')}</div>
+  <h3>🏛️ Impostos: MEI × Simples Nacional <span class="mu" style="font-weight:400;font-size:13px">(consultor tributário)</span></h3><div class="card">
+   <div class="mu" style="font-size:13px">Faturamento estimado no ano: <b>${fmt(T.anual)}</b> (limite do MEI ${fmt(T.limite)})</div>
+   <div class="list" style="margin-top:6px">
+    <div class="it" style="cursor:default"><div class="grow"><div class="nm">Ficando no MEI</div><div class="mu" style="font-size:12px">${T.meiTxt}</div></div><b>${fmt(T.mei)}/ano</b></div>
+    <div class="it" style="cursor:default"><div class="grow"><div class="nm">Como ME no Simples Nacional (comércio, Anexo I)</div><div class="mu" style="font-size:12px">Simples ${fmt(T.sim.imp)} (faixa ${T.sim.faixa}, ${(T.sim.ef*100).toFixed(2)}%) + INSS do pró-labore mínimo ${fmt(T.inssPro)}${T.contador?` + contador ${fmt(T.contador*12)}`:' + contador (informe abaixo)'}</div></div><b>${fmt(T.meTotal)}/ano</b></div>
+   </div>
+   <div class="mu" style="font-size:12px;margin-top:6px">${T.anual<=T.limite?(T.mei<=T.meTotal?'🟢 Hoje o MEI sai mais barato e dá menos trabalho. Fique de olho no termômetro do limite.':'🟡 Nesse faturamento os dois ficam parecidos, mas o MEI tem bem menos obrigações (sem contador obrigatório). Continue no MEI e acompanhe o limite.'):'🟠 Você deve passar do limite: converse com um contador <b>antes</b> de estourar para planejar a mudança para ME.'} Simulação aproximada, só com o Simples sobre as vendas (sem ICMS-ST, folha de pagamento ou a reforma tributária de 2027). Decisão de mudar de regime: sempre com contador.</div>
+   <button class="btn light sm" style="margin-top:8px" onclick="(()=>{const v=prompt('Quanto um contador cobraria por mês se você virar ME? (R$)',String(S.config.custoContadorME||''));if(v===null)return;S.config.custoContadorME=num(v);save('config');render();})()">Informar custo do contador</button></div>
+  <h3>🧮 Vale a pena investir?</h3><div class="card"><div class="mu" style="font-size:13px">Ex.: comprar mais estoque, uma vitrine, montar a Agência Mercado Livre…</div>
+   <label>Quanto vai investir (R$)</label><input id="vb_inv" inputmode="decimal" placeholder="ex: 10000" oninput="anViab()">
+   <label>Lucro a mais que espera por mês (R$)</label><input id="vb_luc" inputmode="decimal" placeholder="ex: 1500" oninput="anViab()">
+   <div id="vb_out" style="margin-top:8px" class="mu">Preencha os dois valores.</div></div>`; }
+
 function vContador(){ const D=contDados(); const sm=d=>d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}); const pct=Math.min(100,D.fatAno/D.limite*100);
   return `<div class="card" style="border-left:4px solid var(--or)"><b>🧮 Seu contador da loja</b><div class="mu" style="font-size:13px">Analisa caixa, contas e o MEI com os dados do sistema. Para decisões grandes (sair do MEI, funcionário, Receita), confirme com um contador de verdade.</div></div>
   <h3>🚦 Alertas</h3><div class="card list">${D.al.map(([i,t])=>`<div class="it" style="cursor:default"><span style="font-size:18px">${i}</span><div class="grow">${t}</div></div>`).join('')}</div>
+  ${vAnalista(D)}
   <h3>💰 Caixa atual</h3><div class="card"><div class="row between"><div><div class="mu">Saldo informado (gaveta + banco)</div><b style="font-size:22px">${fmt(D.saldo)}</b><div class="mu" style="font-size:12px">${D.saldoData?'em '+dtbr(D.saldoData):'ainda não informado'}</div></div><button class="btn" onclick="contSaldo()">Atualizar saldo</button></div>
    ${D.saldoData?`<div class="mu" style="margin-top:6px">Cobre cerca de <b>${Math.floor(D.cobertura)} dias</b> de reposição de estoque + despesas.</div>`:''}</div>
   <h3>📈 Projeção de caixa — próximas 4 semanas</h3><div class="card" style="overflow-x:auto"><table class="tbl" style="width:100%;font-size:13px"><tr><th style="text-align:left">Semana</th><th class="r">Entra</th><th class="r">Sai</th><th class="r">Saldo</th></tr>
@@ -1263,7 +1310,7 @@ function contMEIConfig(){ const C=S.config; const a=prompt('Mês e ano de abertu
   const l=prompt('Limite anual do MEI (R$):',String(C.limiteMEI||LIMITE_MEI_PADRAO)); if(l===null) return; const d=prompt('Valor do DAS mensal (R$):',String(C.dasValor||DAS_PADRAO).replace('.',',')); if(d===null) return;
   C.cnpjAbertura=a.trim(); C.limiteMEI=num(l)||LIMITE_MEI_PADRAO; C.dasValor=num(d)||DAS_PADRAO; save('config'); render(); }
 function contCopiar(){ const D=contDados(); const L=[];
-  L.push(`Use o agente cash-flow-manager. Analise o fluxo de caixa da minha loja (${S.config.loja}, MEI, Paraíso do Tocantins-TO) e me diga riscos de liquidez e o que fazer.`,'');
+  L.push(`Use os agentes cash-flow-manager, financial-analyst e tax-advisor. Analise o fluxo de caixa, a saúde financeira e os impostos da minha loja (${S.config.loja}, MEI, Paraíso do Tocantins-TO) e me diga riscos de liquidez e o que fazer.`,'');
   L.push(`Data: ${new Date().toLocaleDateString('pt-BR')}`,`Saldo atual (gaveta+banco): ${fmt(D.saldo)}${D.saldoData?' (informado em '+dtbr(D.saldoData)+')':' (não informado)'}`);
   L.push(`Últimos ${D.dias} dias: faturamento ${fmt(D.r.fat)}, custo mercadoria ${fmt(D.r.custo)}, taxas ${fmt(D.r.taxas)}, despesas ${fmt(D.r.desp)}, lucro líquido ${fmt(D.r.liq)}, ${D.r.n} vendas, ticket ${fmt(D.r.ticket)}, margem bruta ${(D.margem*100).toFixed(1)}%`);
   L.push(`Entrada média/semana: ${fmt(D.recDia*7)} | Reposição média/semana: ${fmt(D.repDia*7)} | Despesas/mês estimadas: ${fmt(D.despMes)}`);
@@ -1272,6 +1319,7 @@ function contCopiar(){ const D=contDados(); const L=[];
   L.push(`DAS ${D.compTxt}: ${fmt(D.das)} vence ${dbr(dstr(D.venc))} — ${D.dasPago?'pago':'em aberto'}`);
   L.push('',`Fiado a receber: ${fmt(D.fiadoTotal)} (${Object.entries(D.aging).map(([k,v])=>k+' '+fmt(v)).join(', ')})`);
   L.push(`Estoque a custo: ${fmt(D.vEst)} (dura ~${Math.round(D.diasEst)} dias). Parados 30+ dias: ${fmt(sum(D.parados,'v'))} em ${D.parados.length} produtos`);
+  { const R=anDRE(), T=anTributos(D); L.push('',`DRE mês da loja: receita ${fmt(R.c.fat)}, CMV ${fmt(R.c.custo)}, taxas ${fmt(R.c.taxas)}, lucro bruto ${fmt(R.c.bruto)}, despesas ${fmt(R.c.desp)}, lucro líquido ${fmt(R.c.liq)} (mês anterior: receita ${fmt(R.p.fat)}, lucro líquido ${fmt(R.p.liq)})`); anSemaforo(D,R).forEach(x=>L.push(`${x[0]} ${x[1]}: ${x[2]}`)); L.push(`Impostos/ano: MEI ${fmt(T.mei)} × ME total ${fmt(T.meTotal)} (Simples Anexo I ${fmt(T.sim.imp)} + INSS pró-labore ${fmt(T.inssPro)}) (efetiva ${(T.sim.ef*100).toFixed(2)}%)`); }
   L.push(`MEI ${D.ano}: faturado ${fmt(D.fatAno)} de ${fmt(D.limite)} (${(D.fatAno/D.limite*100).toFixed(1)}%), projeção do ano ${fmt(D.projAno)}`);
   const txt=L.join('\n'); (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Relatório copiado! Cole no chat do Claude',3000)).catch(()=>{ modal(`<h3>Relatório</h3><textarea style="width:100%;height:60vh">${esc(txt)}</textarea><button class="btn big" onclick="closeModal()">Fechar</button>`); }); }
 
