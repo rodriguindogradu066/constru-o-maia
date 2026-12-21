@@ -164,9 +164,9 @@ const DB={ db:null,
   set(k,v){ if(!this.db){ try{localStorage.setItem('maia_'+k,JSON.stringify(v))}catch(e){} return Promise.resolve(); }
     return new Promise(res=>{ const tx=this.db.transaction('kv','readwrite'); tx.objectStore('kv').put(JSON.parse(JSON.stringify(v)),k); tx.oncomplete=res; tx.onerror=res; }); }
 };
-const S={ produtos:[], vendas:[], despesas:[], clientes:[], recebimentos:[], orcamentos:[], entradas:[], rascunho:null,
+const S={ produtos:[], vendas:[], despesas:[], clientes:[], recebimentos:[], orcamentos:[], entradas:[], caixas:[], rascunho:null,
   config:{loja:'Maia Piscina e Construção', pin:'', sheetsUrl:'', sheetsToken:'', autoSync:true, ultimaSync:'', estoqueNegativo:true, orcValidade:7, orcPixDesc:0, telefoneLoja:'', endereco:'', orcCondicoes:'Pagamento: Pix, dinheiro, débito ou crédito.\nEntrega: consulte o frete para sua região.\nRetirada na loja sem custo.'} };
-const KEYS=['produtos','vendas','despesas','clientes','recebimentos','orcamentos','entradas','rascunho','config'];
+const KEYS=['produtos','vendas','despesas','clientes','recebimentos','orcamentos','entradas','caixas','rascunho','config'];
 async function load(){ await DB.open(); for(const k of KEYS){ const v=await DB.get(k); if(v!==undefined&&v!==null) S[k]= k==='config'?{...S.config,...v}:v; } }
 function save(...keys){ keys.forEach(k=>DB.set(k,S[k])); nuvemSalvar(keys); if(keys.some(k=>k!=='config'&&k!=='rascunho')) scheduleSync(); }
 
@@ -201,9 +201,9 @@ const after={};
 /* ================= NUVEM (Firebase) — um banco só para todos os aparelhos ================= */
 const FB_CONFIG={apiKey:"AIzaSyB6geWc-iIvlm6QsnvfeQeFoq2rilygcmk",authDomain:"maiaconstrucaoo-9e7d0.firebaseapp.com",projectId:"maiaconstrucaoo-9e7d0",storageBucket:"maiaconstrucaoo-9e7d0.firebasestorage.app",messagingSenderId:"888230711810",appId:"1:888230711810:web:e1b663fff4134916db8d1b"};
 const FB_V='10.12.2';
-const NCOLS=['produtos','vendas','despesas','clientes','recebimentos','orcamentos','entradas'];
+const NCOLS=['produtos','vendas','despesas','clientes','recebimentos','orcamentos','entradas','caixas'];
 const N={ativo:true,f:null,auth:null,db:null,user:null,estado:'carregando',erro:'',cache:{},unsub:[],ok:false,renderPend:false};
-const ORDEM={vendas:'data',orcamentos:'data',entradas:'data',recebimentos:'data',despesas:'data'};
+const ORDEM={vendas:'data',orcamentos:'data',entradas:'data',recebimentos:'data',despesas:'data',caixas:'data'};
 const limpo=o=>JSON.parse(JSON.stringify(o));
 async function nuvemCarregarSDK(){
   if(window.FB_MOCK) return window.FB_MOCK;
@@ -343,7 +343,8 @@ function vInicio(){
   const parados=orcAbertos().filter(o=>diasDesde(o.data)>=2); if(parados.length) alertas.push(`📝 <b>${parados.length}</b> orçamento(s) sem resposta há 2+ dias (${fmt(sum(parados,'total'))}) — <a href="#" onclick="event.preventDefault();orcList('aberto')" style="color:var(--or2);font-weight:700">cobrar agora</a>`);
   const om=S.orcamentos.filter(o=>new Date(o.data)>=a&&new Date(o.data)<b); const oAp=om.filter(o=>o.status==='aprovado'); const oPer=om.filter(o=>o.status==='perdido'); const motivos={}; oPer.forEach(o=>motivos[o.motivo]=(motivos[o.motivo]||0)+1); const topMot=Object.entries(motivos).sort((x,y)=>y[1]-x[1])[0];
   if(mc.desp&&mc.fat<equilibrio) alertas.push(`⚖️ Faltam <b>${fmt(equilibrio-mc.fat)}</b> em vendas para cobrir as despesas do mês`);
-  return `${entBanner()}<h2>Como está a loja</h2>${periodChips()}
+  const cxh=caixaDoDia(dstr(new Date()));
+  return `${entBanner()}<button class="btn ${cxh?'light':'dark'}" style="width:100%;margin-bottom:10px" onclick="caixaAbrir()">${cxh?'✅ Caixa de hoje fechado — ver resumo':'🔒 Fechar caixa de hoje'}</button><h2>Como está a loja</h2>${periodChips()}
   <div class="hero">
     <div><small>Faturamento</small><b>${fmt(c.fat)}</b>${delta(c.fat,pc.fat,lb)}</div>
     <div><small>Lucro líquido</small><b style="color:${c.liq>=0?'#4fd18b':'#ff7b7b'}">${fmt(c.liq)}</b>${delta(c.liq,pc.liq,lb)}</div>
@@ -815,9 +816,10 @@ function entConfirmar(){ const R=S.rascunho; const its=R.itens;
 
 /* ================= TELA: financeiro ================= */
 function vFinanceiro(){
-  const seg=[['resumo','Resumo'],['vendas','Vendas'],['itens','Produtos vendidos'],['despesas','Despesas'],['fiado','Fiado']];
+  const seg=[['caixa','Caixa'],['resumo','Resumo'],['vendas','Vendas'],['itens','Produtos vendidos'],['despesas','Despesas'],['fiado','Fiado']];
   let h=`<h2>Financeiro</h2><div class="seg">${seg.map(([k,l])=>`<button class="${UI.fsub===k?'on':''}" data-act="fsub" data-s="${k}">${l}</button>`).join('')}</div>`;
   if(UI.fsub==='fiado') return h+vFiado();
+  if(UI.fsub==='caixa') return h+vCaixas();
   h+=periodChips();
   const [a,b]=range(UI.periodo); const c=calc(a,b);
   if(UI.fsub==='resumo'){
@@ -1100,6 +1102,81 @@ function onScan(code){ const t=Date.now(); if(code===lastCode&&t-lastT<1800) ret
 async function scanStop(){ $('#scan').hidden=true; if(scanner){ const s=scanner; scanner=null; try{ await s.stop(); s.clear(); }catch(e){} } if(['vender','orcamento','entrada'].includes(UI.tab)&&$('#modal').hidden) render(); }
 
 /* ================= modal ================= */
+/* ================= FECHAMENTO DE CAIXA DIÁRIO ================= */
+function caixaDados(ds){ const a=new Date(ds+'T00:00:00'), b=new Date(a.getTime()+864e5);
+  const todas=S.vendas.filter(v=>{const d=new Date(v.data);return d>=a&&d<b;}); const vs=todas.filter(v=>v.status!=='cancelada'); const canc=todas.filter(v=>v.status==='cancelada');
+  const recs=(S.recebimentos||[]).filter(r=>{const d=new Date(r.data);return d>=a&&d<b;}); const desp=S.despesas.filter(d=>d.data===ds);
+  const porPag={}; PAGS.forEach(p=>porPag[p]=0); vs.forEach(v=>porPag[v.pagamento]=(porPag[v.pagamento]||0)+v.total);
+  const recPag={}; recs.forEach(r=>recPag[r.forma]=(recPag[r.forma]||0)+r.valor);
+  const fat=sum(vs,'total'), custo=sum(vs,'custoTotal'), taxas=sum(vs,v=>+v.taxaValor||0), dsp=sum(desp,'valor');
+  const m={}; vs.forEach(v=>v.itens.forEach(i=>{ const k=i.pid||i.nome; const p=i.pid?prod(i.pid):null; const r=m[k]??={nome:i.nome,un:p?.unidade||'un',q:0,t:0,l:0}; r.q+=+i.qtd; r.t+=i.preco*i.qtd; r.l+=(i.preco-(+i.custo||0))*i.qtd; }));
+  const itens=Object.values(m).sort((x,y)=>y.t-x.t);
+  return {ds,vs,canc,recs,desp,porPag,recPag,fat,custo,taxas,dsp,bruto:fat-custo-taxas,liq:fat-custo-taxas-dsp,itens,dinVendas:porPag['Dinheiro']||0,dinRec:recPag['Dinheiro']||0}; }
+function caixaDoDia(ds){ return (S.caixas||[]).find(c=>c.data===ds); }
+function caixaAbrir(ds){ ds=ds||dstr(new Date()); const D=caixaDados(ds); const cx=caixaDoDia(ds);
+  const ult=(S.caixas||[]).filter(c=>c.data<ds).sort((x,y)=>y.data.localeCompare(x.data))[0];
+  const fundo=cx?cx.fundo:(S.config.fundoTroco??(ult?ult.fundo:0));
+  const nq=q=>String(Math.round(q*100)/100).replace('.',',');
+  const dia=new Date(ds+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'});
+  const novasDepois=cx?D.vs.filter(v=>v.data>cx.fechadoEm).length:0;
+  modal(`<div id="cxBox"><div class="row between"><h3 style="margin:0">🔒 Fechamento de caixa</h3><input type="date" value="${ds}" max="${dstr(new Date())}" onchange="caixaAbrir(this.value)" style="width:auto"></div>
+  <p class="mu" style="margin:4px 0 10px;text-transform:capitalize">${dia}</p>
+  ${cx?`<div class="card" style="background:#eaf7ef;border-left:4px solid #1e7b45;padding:10px">✅ Caixa fechado em ${new Date(cx.fechadoEm).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}${novasDepois?`<br><b style="color:#c0392b">⚠️ ${novasDepois} venda(s) feitas depois do fechamento — feche de novo para atualizar.</b>`:''}</div>`:''}
+  <div class="hero" style="margin:8px 0"><div><small>Faturamento</small><b>${fmt(D.fat)}</b><small>${D.vs.length} venda(s)${D.vs.length?' · ticket '+fmt(D.fat/D.vs.length):''}</small></div><div><small>Lucro do dia</small><b style="color:${D.liq>=0?'#4fd18b':'#ff7b7b'}">${fmt(D.liq)}</b><small>bruto ${fmt(D.bruto)}${D.dsp?' − despesas '+fmt(D.dsp):''}</small></div></div>
+  <h4 style="margin:12px 0 6px">💳 Recebido por forma de pagamento</h4><div class="card list">
+   ${PAGS.map(p=>`<div class="it" style="cursor:default"><div class="grow">${p}</div><b>${fmt(D.porPag[p]||0)}</b></div>`).join('')}
+   ${D.taxas?`<div class="it" style="cursor:default"><div class="grow mu">Taxas da maquininha</div><b class="neg">-${fmt(D.taxas)}</b></div>`:''}
+   ${D.recs.length?`<div class="it" style="cursor:default"><div class="grow">Fiado recebido hoje<div class="mu">${Object.entries(D.recPag).map(([f,v])=>f+' '+fmt(v)).join(' · ')}</div></div><b class="pos">+${fmt(sum(D.recs,'valor'))}</b></div>`:''}
+   ${D.canc.length?`<div class="it" style="cursor:default"><div class="grow mu">Vendas canceladas (não contam)</div><b class="mu">${D.canc.length}</b></div>`:''}
+  </div>
+  <h4 style="margin:12px 0 6px">💵 Conferência do dinheiro na gaveta</h4><div class="card">
+   <label>Troco que tinha no começo do dia (R$)</label><input id="cx_fundo" inputmode="decimal" value="${String(fundo||0).replace('.',',')}" oninput="caixaCalc()">
+   <div class="row between" style="margin-top:6px"><span class="mu">+ Vendas em dinheiro</span><b>${fmt(D.dinVendas)}</b></div>
+   ${D.dinRec?`<div class="row between"><span class="mu">+ Fiado recebido em dinheiro</span><b>${fmt(D.dinRec)}</b></div>`:''}
+   <label>− Retiradas / despesas pagas com dinheiro da gaveta (R$)</label><input id="cx_ret" inputmode="decimal" value="${cx?String(cx.retiradas||0).replace('.',','):''}" placeholder="0,00" oninput="caixaCalc()">
+   <div class="row between" style="margin-top:6px"><span>= Deveria ter na gaveta</span><b id="cx_esp"></b></div>
+   <label>Dinheiro contado na gaveta (R$)</label><input id="cx_cont" inputmode="decimal" value="${cx&&cx.contado!=null?String(cx.contado).replace('.',','):''}" placeholder="conte e digite" oninput="caixaCalc()">
+   <div class="row between" style="margin-top:6px;font-size:17px"><span id="cx_dlbl">Diferença</span><b id="cx_dif">—</b></div>
+   <label>Observação (opcional)</label><input id="cx_obs" value="${esc(cx?.obs||'')}" placeholder="ex: tirei R$ 50 para o almoço">
+  </div>
+  <h4 style="margin:12px 0 6px">📦 O que vendeu hoje (${D.itens.length} produtos)</h4><div class="card list">${D.itens.length?D.itens.map(r=>`<div class="it" style="cursor:default"><div class="grow"><div class="nm">${esc(r.nome)}</div><div class="mu">${fmt(r.t)} · lucro ${fmt(r.l)}</div></div><b>${nq(r.q)} <span class="mu" style="font-size:12px">${esc(r.un)}</span></b></div>`).join(''):'<div class="empty">Nenhuma venda neste dia</div>'}</div>
+  ${D.desp.length?`<h4 style="margin:12px 0 6px">🧾 Despesas do dia</h4><div class="card list">${D.desp.map(d=>`<div class="it" style="cursor:default"><div class="grow">${esc(d.descricao||'')}<div class="mu">${esc(d.categoria||'')}</div></div><b class="neg">-${fmt(d.valor)}</b></div>`).join('')}</div>`:''}
+  <button class="btn big green" style="width:100%;margin-top:12px" onclick="caixaFechar('${ds}')">${cx?'🔄 Atualizar fechamento':'🔒 Fechar caixa do dia'}</button>
+  <div class="row" style="gap:8px;margin-top:8px"><button class="btn light" style="flex:1" onclick="caixaWpp('${ds}')">📲 Enviar resumo</button><button class="btn light" style="flex:1" onclick="caixaImprimir('${ds}')">🖨️ Imprimir / PDF</button></div>
+  <button class="btn light" style="width:100%;margin-top:8px" onclick="closeModal()">Fechar janela</button></div>`);
+  caixaCalc._d=D; caixaCalc(); }
+function caixaCalc(){ const D=caixaCalc._d; if(!D||!$('#cx_fundo')) return; const esp=r2(num($('#cx_fundo').value)+D.dinVendas+D.dinRec-num($('#cx_ret').value));
+  $('#cx_esp').textContent=fmt(esp); const cv=$('#cx_cont').value.trim(); const el=$('#cx_dif'), lb=$('#cx_dlbl');
+  if(!cv){ el.textContent='—'; el.style.color=''; lb.textContent='Diferença'; return; }
+  const d=r2(num(cv)-esp); el.textContent=(d>0?'+':'')+fmt(d); el.style.color=Math.abs(d)<0.01?'#1e7b45':(d>0?'#2e86c1':'#c0392b'); lb.textContent=Math.abs(d)<0.01?'✅ Caixa bateu certinho':(d>0?'Sobrou na gaveta':'⚠️ Faltou na gaveta'); }
+function caixaFechar(ds){ if(!canEdit()) return; const D=caixaDados(ds); const fundo=num($('#cx_fundo').value), ret=num($('#cx_ret').value), cv=$('#cx_cont').value.trim();
+  const esp=r2(fundo+D.dinVendas+D.dinRec-ret); const contado=cv?num(cv):null;
+  const reg={id:'cx-'+ds,data:ds,fechadoEm:new Date().toISOString(),faturamento:r2(D.fat),custo:r2(D.custo),taxas:r2(D.taxas),despesas:r2(D.dsp),lucroBruto:r2(D.bruto),lucro:r2(D.liq),nVendas:D.vs.length,nCanceladas:D.canc.length,
+    porPagamento:Object.fromEntries(Object.entries(D.porPag).map(([k,v])=>[k,r2(v)])),fiadoRecebido:r2(sum(D.recs,'valor')),fundo:r2(fundo),retiradas:r2(ret),esperado:esp,contado,diferenca:contado==null?null:r2(contado-esp),obs:$('#cx_obs').value.trim(),
+    itens:D.itens.map(r=>({nome:r.nome,qtd:r2(r.q),un:r.un,total:r2(r.t),lucro:r2(r.l)}))};
+  S.caixas=(S.caixas||[]).filter(c=>c.data!==ds); S.caixas.push(reg); S.config.fundoTroco=fundo; save('caixas','config');
+  toast(reg.diferenca==null?'Caixa fechado ✔':Math.abs(reg.diferenca)<0.01?'Caixa fechado ✔ — bateu certinho':(reg.diferenca>0?`Caixa fechado — sobrou ${fmt(reg.diferenca)}`:`Caixa fechado — faltou ${fmt(-reg.diferenca)}`),3000); caixaAbrir(ds); render(); }
+function caixaTxt(ds){ const D=caixaDados(ds), cx=caixaDoDia(ds); const nq=q=>String(Math.round(q*100)/100).replace('.',',');
+  let t=`*${S.config.loja} — Caixa de ${new Date(ds+'T12:00:00').toLocaleDateString('pt-BR')}*\n\n💰 Faturamento: *${fmt(D.fat)}* (${D.vs.length} vendas)\n📈 Lucro: *${fmt(D.liq)}*\n\n`;
+  PAGS.forEach(p=>{ if(D.porPag[p]) t+=`${p}: ${fmt(D.porPag[p])}\n`; }); if(D.taxas) t+=`Taxas maquininha: -${fmt(D.taxas)}\n`; if(D.recs.length) t+=`Fiado recebido: ${fmt(sum(D.recs,'valor'))}\n`; if(D.dsp) t+=`Despesas: -${fmt(D.dsp)}\n`;
+  if(cx&&cx.contado!=null) t+=`\n💵 Gaveta: esperado ${fmt(cx.esperado)} · contado ${fmt(cx.contado)} · ${Math.abs(cx.diferenca)<0.01?'bateu ✅':(cx.diferenca>0?'sobrou '+fmt(cx.diferenca):'faltou '+fmt(-cx.diferenca))}\n`;
+  if(D.itens.length){ t+=`\n📦 *Vendidos:*\n`; D.itens.forEach(r=>t+=`• ${nq(r.q)} ${r.un} — ${r.nome} (${fmt(r.t)})\n`); }
+  if(cx&&cx.obs) t+=`\nObs: ${cx.obs}`; return t; }
+function caixaWpp(ds){ window.open(waLink('',caixaTxt(ds)),'_blank'); }
+function caixaImprimir(ds){ const D=caixaDados(ds), cx=caixaDoDia(ds); const nq=q=>String(Math.round(q*100)/100).replace('.',',');
+  const w=window.open('','_blank'); if(!w) return toast('Permita pop-ups para imprimir');
+  const tr=(a,b,c='')=>`<tr><td>${a}</td><td class="r ${c}">${b}</td></tr>`;
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Caixa ${ds}</title><style>@page{size:A4 portrait;margin:12mm}body{font-family:Arial,sans-serif;color:#242629;font-size:12px}h1{background:#242629;color:#fff;padding:10px 12px;font-size:17px;margin:0}h1 span{color:#F07819}.sub{background:#fff4ec;border-bottom:3px solid #F07819;padding:6px 12px;margin-bottom:12px}.k{display:flex;gap:10px;margin-bottom:12px}.k div{flex:1;border:1px solid #F07819;border-radius:6px;padding:8px;text-align:center}.k b{display:block;font-size:18px;margin-top:4px}table{width:100%;border-collapse:collapse;margin-bottom:12px}th{background:#F07819;color:#fff;text-align:left;padding:5px}td{border-bottom:1px solid #ddd;padding:5px}.r{text-align:right}.neg{color:#c0392b}.pos{color:#1e7b45}h3{margin:10px 0 4px}</style></head><body>
+  <h1>MAIA <span>PISCINA E CONSTRUÇÃO</span> · Fechamento de caixa</h1><div class="sub">${new Date(ds+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}${cx?' · fechado às '+new Date(cx.fechadoEm).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''}</div>
+  <div class="k"><div>Faturamento<b>${fmt(D.fat)}</b></div><div>Lucro do dia<b class="${D.liq>=0?'pos':'neg'}">${fmt(D.liq)}</b></div><div>Vendas<b>${D.vs.length}</b></div><div>Ticket médio<b>${fmt(D.vs.length?D.fat/D.vs.length:0)}</b></div></div>
+  <h3>Por forma de pagamento</h3><table>${PAGS.map(p=>tr(p,fmt(D.porPag[p]||0))).join('')}${D.taxas?tr('Taxas da maquininha','-'+fmt(D.taxas),'neg'):''}${D.recs.length?tr('Fiado recebido',fmt(sum(D.recs,'valor')),'pos'):''}${D.dsp?tr('Despesas do dia','-'+fmt(D.dsp),'neg'):''}</table>
+  ${cx&&cx.contado!=null?`<h3>Conferência da gaveta</h3><table>${tr('Troco inicial',fmt(cx.fundo))}${tr('+ Vendas em dinheiro',fmt(D.dinVendas))}${D.dinRec?tr('+ Fiado recebido em dinheiro',fmt(D.dinRec)):''}${cx.retiradas?tr('− Retiradas',fmt(cx.retiradas),'neg'):''}${tr('<b>Deveria ter</b>','<b>'+fmt(cx.esperado)+'</b>')}${tr('Contado',fmt(cx.contado))}${tr('<b>Diferença</b>','<b>'+(cx.diferenca>0?'+':'')+fmt(cx.diferenca)+'</b>',Math.abs(cx.diferenca)<0.01?'pos':(cx.diferenca<0?'neg':''))}</table>`:''}
+  <h3>Produtos vendidos</h3><table><tr><th>Produto</th><th class="r">Qtd</th><th class="r">Total</th><th class="r">Lucro</th></tr>${D.itens.map(r=>`<tr><td>${esc(r.nome)}</td><td class="r">${nq(r.q)} ${esc(r.un)}</td><td class="r">${fmt(r.t)}</td><td class="r">${fmt(r.l)}</td></tr>`).join('')||'<tr><td colspan="4">Nenhuma venda</td></tr>'}</table>
+  ${cx&&cx.obs?`<p><b>Obs:</b> ${esc(cx.obs)}</p>`:''}<script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); }
+function vCaixas(){ const L=(S.caixas||[]).slice().sort((a,b)=>b.data.localeCompare(a.data)); const hoje=dstr(new Date()); const ch=caixaDoDia(hoje);
+  return `<button class="btn big ${ch?'light':'green'}" style="width:100%;margin:8px 0" onclick="caixaAbrir()">${ch?'✅ Caixa de hoje fechado — ver / atualizar':'🔒 Fechar caixa de hoje'}</button>
+  <div class="card list">${L.length?L.map(c=>`<div class="it" onclick="caixaAbrir('${c.data}')"><div class="grow"><div class="nm" style="text-transform:capitalize">${new Date(c.data+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'})}</div><div class="mu">${c.nVendas} vendas · lucro ${fmt(c.lucro)}${c.diferenca==null?'':Math.abs(c.diferenca)<0.01?' · ✅ bateu':c.diferenca>0?' · sobrou '+fmt(c.diferenca):' · <span class="neg">faltou '+fmt(-c.diferenca)+'</span>'}</div></div><b>${fmt(c.faturamento)}</b></div>`).join(''):'<div class="empty">Nenhum caixa fechado ainda</div>'}</div>`; }
+
 function modal(h){ $('#mBody').innerHTML=h; $('#modal').hidden=false; }
 function closeModal(){ $('#modal').hidden=true; $('#mBody').innerHTML=''; }
 $('#modal').addEventListener('click',e=>{ if(e.target.id==='modal') closeModal(); });
@@ -1133,7 +1210,7 @@ const ACT={
   saveSheets:()=>{ Object.assign(S.config,{sheetsUrl:$('#cf_url').value.trim(),sheetsToken:$('#cf_tok').value.trim(),autoSync:$('#cf_auto').checked}); save('config'); toast('Configuração salva'); },
   pushNow:()=>{ ACT.saveSheets(); pushSheets(false); }, pullNow:()=>{ ACT.saveSheets(); pullSheets(); },
   saveCfg:()=>{ Object.assign(S.config,{diaFechamento:Math.min(28,Math.max(1,num($('#cf_diaf').value)||20)),icmsPadrao:num($('#cf_icms').value),telefoneLoja:$('#cf_tel').value.trim(),endereco:$('#cf_end').value.trim(),orcValidade:Math.max(1,num($('#cf_val').value)||7),orcPixDesc:Math.max(0,Math.min(30,num($('#cf_pix').value))),orcCondicoes:$('#cf_cond').value,metaMensal:num($('#cf_meta').value),loja:$('#cf_loja').value.trim()||'Maia Piscina e Construção',pin:$('#cf_pin').value.trim(),estoqueNegativo:$('#cf_neg').checked}); if(S.config.pin) UI.unlocked=true; save('config'); toast('Salvo'); render(); },
-  wipe:()=>{ if(prompt('ATENÇÃO: apaga os dados da loja em TODOS os aparelhos.\nDigite APAGAR para confirmar')!=='APAGAR') return; const ks=['produtos','vendas','despesas','clientes','recebimentos','orcamentos','entradas']; ks.forEach(k=>{S[k]=[];}); save(...ks); toast('Dados apagados'); render(); },
+  wipe:()=>{ if(prompt('ATENÇÃO: apaga os dados da loja em TODOS os aparelhos.\nDigite APAGAR para confirmar')!=='APAGAR') return; const ks=['produtos','vendas','despesas','clientes','recebimentos','orcamentos','entradas','caixas']; ks.forEach(k=>{S[k]=[];}); save(...ks); toast('Dados apagados'); render(); },
   scanStop:()=>scanStop()
 };
 document.addEventListener('click',e=>{ const el=e.target.closest('[data-act]'); if(!el) return; const f=ACT[el.dataset.act]; if(f){ e.preventDefault(); f(el,e); } });
