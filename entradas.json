@@ -1109,6 +1109,170 @@
      "ajusteCusto": true
     }
    ]
+  },
+  {
+   "id": "nf-herbinject-8231",
+   "data": "2026-12-21",
+   "fornecedor": "Herbinject",
+   "nota": "8231",
+   "descricao": "NF 8231 Herbinject — R$ 618,70 + frete Radlog R$ 218,43 (rateado no custo)",
+   "auto": true,
+   "total": 837.11,
+   "itens": [
+    {
+     "nome": "Cabo telescópico 6m estriado Herbinject",
+     "codigo": "HB400",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 113.5435,
+     "preco": 189.9
+    },
+    {
+     "nome": "Adaptador plástico p/ mangueira Herbinject",
+     "codigo": "HB305",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 5.0809,
+     "preco": 8.5
+    },
+    {
+     "nome": "Escova curva engate rápido Herbinject",
+     "codigo": "HB247",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 32.5263,
+     "preco": 54.9
+    },
+    {
+     "nome": "Ponteira de mangueira PVC rosca esquerda Herbinject",
+     "codigo": "HB300",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 5.0809,
+     "preco": 8.5
+    },
+    {
+     "nome": "Clorador flutuante Clorotraty Herbinject",
+     "codigo": "HB340",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 24.3912,
+     "preco": 40.9
+    },
+    {
+     "nome": "Aspirador c/ escova pequeno Herbinject",
+     "codigo": "HB260",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 36.5954,
+     "preco": 61.9
+    },
+    {
+     "nome": "Aspirador 8 esferas Herbinject",
+     "codigo": "HB281",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "un",
+     "qtd": 1,
+     "custo": 59.1248,
+     "preco": 98.9
+    },
+    {
+     "nome": "Aspirador c/ escova jumbo Herbinject",
+     "codigo": "HB270",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "un",
+     "qtd": 1,
+     "custo": 73.1737,
+     "preco": 122.9
+    },
+    {
+     "nome": "Peneira metálica Herbinject",
+     "codigo": "HB320",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 26.3487,
+     "preco": 44.9
+    },
+    {
+     "nome": "Estojo de teste Cl/pH (etiqueta) Herbinject",
+     "codigo": "HB348",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 20.6847,
+     "preco": 34.9
+    },
+    {
+     "nome": "Estojo de teste de alcalinidade Herbinject",
+     "codigo": "HB350",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 28.4449,
+     "preco": 47.9
+    },
+    {
+     "nome": "Reagente pH (refil) Herbinject",
+     "codigo": "HB360",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 4.8727,
+     "preco": 8.2
+    },
+    {
+     "nome": "Reagente cloro CL (refil) Herbinject",
+     "codigo": "HB355",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 4.8727,
+     "preco": 8.2
+    },
+    {
+     "nome": "Reagente indicador (refil) Herbinject",
+     "codigo": "HB365",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 4.8727,
+     "preco": 8.2
+    },
+    {
+     "nome": "Reagente titulante (refil) Herbinject",
+     "codigo": "HB370",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 4.8727,
+     "preco": 8.2
+    },
+    {
+     "nome": "Estojo de teste Cl/pH Herbinject",
+     "codigo": "HB345",
+     "categoria": "Piscinas - Químicos",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 30.4995,
+     "preco": 50.9
+    },
+    {
+     "nome": "Emenda de mangueira rosca esquerda Herbinject",
+     "codigo": "HB302",
+     "categoria": "Piscinas - Acessórios",
+     "unidade": "un",
+     "qtd": 2,
+     "custo": 9.7176,
+     "preco": 16.9
+    }
+   ]
   }
  ]
 }
