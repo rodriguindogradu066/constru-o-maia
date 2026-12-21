@@ -1281,8 +1281,62 @@ function vAnalista(D){ const R=anDRE(), sem=anSemaforo(D,R), T=anTributos(D); co
    <label>Lucro a mais que espera por mês (R$)</label><input id="vb_luc" inputmode="decimal" placeholder="ex: 1500" oninput="anViab()">
    <div id="vb_out" style="margin-top:8px" class="mu">Preencha os dois valores.</div></div>`; }
 
+/* ================= CONTADOR IA (Claude) ================= */
+const IA_KEY='maia_ia_chat';
+function iaHist(){ try{ return JSON.parse(localStorage.getItem(IA_KEY)||'[]'); }catch(e){ return []; } }
+function iaSalvar(h){ try{ localStorage.setItem(IA_KEY,JSON.stringify(h.slice(-40))); }catch(e){} }
+function iaContexto(){ const C=S.config, L=[]; const n2=v=>String(r2(+v||0)).replace('.',',');
+  L.push(`# DADOS DA EMPRESA (gerados pelo sistema agora: ${new Date().toLocaleString('pt-BR')})`);
+  L.push(`Loja: ${C.loja} — loja física de materiais de construção e produtos para piscina em Paraíso do Tocantins-TO. Regime: MEI (comércio). Dono: Rodrigo. Mês da loja fecha todo dia ${DIAF()}. Abertura do CNPJ informada: ${C.cnpjAbertura||'não informada'}. Limite MEI configurado: ${fmt(+C.limiteMEI||LIMITE_MEI_PADRAO)}. DAS: ${fmt(+C.dasValor||DAS_PADRAO)}/mês.`,'');
+  L.push('## Resumo do contador',contRelatorio().split('\n').slice(2).join('\n'),'');
+  L.push('## Resultado mês a mês (mês da loja)'); resumoMensal().forEach(m=>L.push(`- ${m.Mes_da_loja}: ${m.Vendas} vendas, faturamento ${fmt(m.Faturamento)}, CMV ${fmt(m.Custo_Mercadoria)}, taxas ${fmt(m.Taxas_Maquininha)}, despesas ${fmt(m.Despesas)}, lucro líquido ${fmt(m.Lucro_Liquido)}`));
+  const anos={}; S.vendas.filter(v=>v.status!=='cancelada').forEach(v=>{ const y=new Date(v.data).getFullYear(); anos[y]=(anos[y]||0)+v.total; }); L.push('','## Faturamento por ano civil (para o limite do MEI)'); Object.entries(anos).forEach(([y,v])=>L.push(`- ${y}: ${fmt(v)}`));
+  const comp={}; (S.entradas||[]).forEach(e=>{ const k=String(e.data||'').slice(0,7); comp[k]=(comp[k]||0)+(+e.total||sum(e.itens||[],i=>(+i.qtd||0)*(+i.custo||0))); });
+  L.push('','## Compras de mercadoria (entradas/notas de fornecedores) por mês'); Object.entries(comp).sort().forEach(([k,v])=>L.push(`- ${k}: ${fmt(v)}`));
+  const rk={}; S.vendas.filter(v=>v.status!=='cancelada').forEach(v=>v.itens.forEach(i=>{ const k=i.nome; rk[k]??={q:0,f:0,l:0}; rk[k].q+=+i.qtd; rk[k].f+=i.preco*i.qtd; rk[k].l+=(i.preco-(+i.custo||0))*i.qtd; }));
+  L.push('','## Produtos mais vendidos (desde a abertura)'); Object.entries(rk).sort((a,b)=>b[1].f-a[1].f).slice(0,25).forEach(([n,r])=>L.push(`- ${n}: ${n2(r.q)} vendidos, ${fmt(r.f)}, lucro ${fmt(r.l)}`));
+  L.push('','## Estoque atual (produto | estoque | custo | preço)'); S.produtos.filter(p=>p.ativo!==false).slice(0,300).forEach(p=>L.push(`- ${p.nome} | ${n2(p.estoque)} ${p.unidade||'un'} (mín ${n2(p.estoqueMin)}) | ${fmt(p.custo)} | ${fmt(p.preco)}`));
+  const t90=new Date(Date.now()-90*864e5); L.push('','## Despesas (últimos 90 dias e futuras)'); S.despesas.filter(d=>new Date(d.data+'T12:00:00')>=t90).sort((a,b)=>a.data.localeCompare(b.data)).forEach(d=>L.push(`- ${dbr(d.data)} ${d.descricao} (${d.categoria}): ${fmt(d.valor)}`));
+  L.push('','## Fiado (quem deve)'); S.clientes.filter(c=>+c.saldo>0).forEach(c=>L.push(`- ${c.nome}: ${fmt(c.saldo)}`));
+  L.push('','## Últimos fechamentos de caixa'); (S.caixas||[]).slice().sort((a,b)=>b.data.localeCompare(a.data)).slice(0,15).forEach(c=>L.push(`- ${dbr(c.data)}: faturamento ${fmt(c.faturamento)}, lucro ${fmt(c.lucro)}${c.diferenca!=null?', diferença na gaveta '+fmt(c.diferenca):''}`));
+  return L.join('\n'); }
+const IA_SISTEMA=`Você é o CONTADOR da loja do Rodrigo, dentro do sistema dela. Age como um contador brasileiro experiente em MEI, Simples Nacional e pequeno comércio, somando três especialidades: gestor de fluxo de caixa, analista financeiro e consultor tributário.
+Como responder:
+- Português do Brasil, simples e direto, como um contador de confiança conversando com o dono. Respostas curtas, com números em R$ e passos práticos. Use listas curtas quando ajudar.
+- Use SEMPRE os dados da empresa abaixo. Mostre a conta que você fez quando der um valor (ex.: quanto pode retirar). Se faltar um dado importante (saldo do caixa, data de abertura do CNPJ, salário que quer tirar), diga qual e peça.
+- Retirada do dono (pró-labore/retirada de lucro): recomende um valor seguro = lucro líquido do período − reserva de capital de giro (pelo menos 1 mês de despesas + reposição do que foi vendido) − contas próximas (DAS, fornecedores). Nunca recomende tirar dinheiro que fará o caixa ficar negativo na projeção.
+- MEI: o faturamento conta por ano civil (janeiro a dezembro). Se o dono disser que ultrapassou o limite, verifique nos dados, explique a diferença entre passar até 20% e passar mais de 20%, o que muda no DAS, o prazo para comunicar o desenquadramento no Portal do Empreendedor, a mudança para ME no Simples Nacional e o que fazer já (separar dinheiro para imposto, procurar contador para a transição). Regras e valores de impostos mudam: quando a pergunta depender de lei, prazo ou valor atual, pesquise na web antes e cite a fonte oficial (gov.br, Receita Federal, Sebrae).
+- Fique atento também à regra do Simples de compras de mercadoria muito acima das vendas e avise se os dados mostrarem isso.
+- Planejamento tributário só dentro da lei. Nunca sugira sonegar, vender sem nota para esconder faturamento, usar CNPJ/CPF de outra pessoa para dividir faturamento ou qualquer fraude; se pedirem, explique o risco e ofereça a saída legal.
+- Para atos formais (desenquadramento, abertura de ME, folha de pagamento, declarações, parcelamentos), diga o que fazer e recomende confirmar com um contador registrado no CRC. Você é um apoio, não substitui a responsabilidade técnica.
+- Seja proativo: se notar um risco nos dados (caixa ficando negativo, fiado atrasado, margem baixa, estoque parado, limite do MEI), avise mesmo que não tenham perguntado.`;
+function iaMd(t){ let h=esc(t); h=h.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm,'<b>$1</b>').replace(/^\s*[-•]\s+(.+)$/gm,'• $1').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>'); return h.replace(/\n/g,'<br>'); }
+function iaAbrir(){ const C=S.config;
+  if(!C.iaUrl){ modal(`<h3>🤖 Contador IA — falta ligar</h3><p class="mu" style="font-size:14px">O contador IA usa o Claude e precisa de um "servidorzinho" seu (grátis, no Cloudflare) que guarda a chave da API em segredo. Siga o passo a passo do arquivo <b>contador-ia/COMO-LIGAR.md</b> no seu GitHub e cole aqui o endereço que o Cloudflare te der.</p>
+    <label>Endereço do Worker</label><input id="ia_url" placeholder="https://contador-maia.SEU-NOME.workers.dev">
+    <button class="btn big green" style="width:100%;margin-top:10px" onclick="(()=>{const u=$('#ia_url').value.trim();if(!/^https:\\/\\/[^\\s]+$/.test(u))return toast('Endereço inválido');S.config.iaUrl=u.replace(/\\/$/,'');save('config');iaAbrir();})()">Salvar e abrir</button>
+    <a class="btn light" style="width:100%;margin-top:8px;display:block;text-align:center" target="_blank" href="https://github.com/rodriguindogradu066/constru-o-maia/blob/main/contador-ia/COMO-LIGAR.md">Ver passo a passo</a>
+    <button class="btn light" style="width:100%;margin-top:8px" onclick="closeModal()">Fechar</button>`); return; }
+  const H=iaHist(); const sug=['Quanto posso retirar para mim este mês?','Ultrapassei o limite do MEI. O que eu faço?','Como está a saúde financeira da loja?','O que devo comprar na próxima reposição?','Meu preço está bom? Onde estou perdendo dinheiro?'];
+  modal(`<div class="row between"><h3 style="margin:0">🤖 Contador IA</h3><button class="btn sm light" onclick="if(confirm('Apagar a conversa?')){iaSalvar([]);iaAbrir();}">Nova conversa</button></div>
+   <div class="mu" style="font-size:12px;margin:4px 0 8px">Ele lê os dados atuais da loja a cada pergunta. Apoio para decisões; atos formais, confirme com contador registrado.</div>
+   <div id="ia_box" style="max-height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px">${H.length?H.map(m=>`<div style="align-self:${m.role==='user'?'flex-end':'flex-start'};max-width:88%;padding:9px 11px;border-radius:12px;font-size:14px;line-height:1.45;background:${m.role==='user'?'#f07819':'#f1f1f3'};color:${m.role==='user'?'#fff':'#242629'}">${m.role==='user'?esc(m.content).replace(/\n/g,'<br>'):iaMd(m.content)}</div>`).join(''):`<div class="mu" style="font-size:14px">Pergunte o que quiser sobre a loja. Sugestões:</div>${sug.map(q=>`<button class="btn light sm" style="text-align:left" onclick="iaEnviar(this.textContent)">${q}</button>`).join('')}`}</div>
+   <div class="row" style="gap:6px;margin-top:8px"><textarea id="ia_in" rows="2" style="flex:1" placeholder="Escreva sua pergunta…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();iaEnviar();}"></textarea><button class="btn green" id="ia_bt" onclick="iaEnviar()">Enviar</button></div>
+   <div class="row between" style="margin-top:8px"><button class="btn sm light" onclick="if(confirm('Desligar o contador IA deste aparelho?')){S.config.iaUrl='';save('config');closeModal();}">Configurar</button><button class="btn sm light" onclick="closeModal()">Fechar</button></div>`);
+  const b=$('#ia_box'); b.scrollTop=b.scrollHeight; }
+async function iaEnviar(txt){ const inp=$('#ia_in'); const q=(txt||inp?.value||'').trim(); if(!q) return; if(!N.ok||!N.f?.auth?.currentUser) return toast('Entre com sua conta Google no sistema para usar o contador IA');
+  const H=iaHist(); H.push({role:'user',content:q}); iaSalvar(H); iaAbrir();
+  const box=$('#ia_box'); box.insertAdjacentHTML('beforeend','<div id="ia_wait" class="mu" style="font-size:14px;padding:6px">🧮 O contador está analisando os números…</div>'); box.scrollTop=box.scrollHeight; $('#ia_bt').disabled=true;
+  try{ const tok=await N.f.auth.currentUser.getIdToken();
+    const msgs=H.slice(-16).map(m=>({role:m.role,content:m.content}));
+    const r=await fetch(S.config.iaUrl,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({system:IA_SISTEMA+'\n\n'+iaContexto(),messages:msgs})});
+    const d=await r.json().catch(()=>({erro:'resposta inválida do servidor'}));
+    if(!r.ok||d.erro) throw new Error(d.erro||('erro '+r.status));
+    H.push({role:'assistant',content:d.texto||'(sem resposta)'}); iaSalvar(H); iaAbrir();
+  }catch(e){ H.pop(); iaSalvar(H); iaAbrir(); const i=$('#ia_in'); if(i) i.value=q; toast('Contador IA: '+e.message,5000); } }
+
 function vContador(){ const D=contDados(); const sm=d=>d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}); const pct=Math.min(100,D.fatAno/D.limite*100);
-  return `<div class="card" style="border-left:4px solid var(--or)"><b>🧮 Seu contador da loja</b><div class="mu" style="font-size:13px">Analisa caixa, contas e o MEI com os dados do sistema. Para decisões grandes (sair do MEI, funcionário, Receita), confirme com um contador de verdade.</div></div>
+  return `<button class="btn big dark" style="width:100%;margin-bottom:10px" onclick="iaAbrir()">🤖 Conversar com o Contador IA</button><div class="card" style="border-left:4px solid var(--or)"><b>🧮 Seu contador da loja</b><div class="mu" style="font-size:13px">Analisa caixa, contas e o MEI com os dados do sistema. Para decisões grandes (sair do MEI, funcionário, Receita), confirme com um contador de verdade.</div></div>
   <h3>🚦 Alertas</h3><div class="card list">${D.al.map(([i,t])=>`<div class="it" style="cursor:default"><span style="font-size:18px">${i}</span><div class="grow">${t}</div></div>`).join('')}</div>
   ${vAnalista(D)}
   <h3>💰 Caixa atual</h3><div class="card"><div class="row between"><div><div class="mu">Saldo informado (gaveta + banco)</div><b style="font-size:22px">${fmt(D.saldo)}</b><div class="mu" style="font-size:12px">${D.saldoData?'em '+dtbr(D.saldoData):'ainda não informado'}</div></div><button class="btn" onclick="contSaldo()">Atualizar saldo</button></div>
@@ -1309,7 +1363,7 @@ function contPagarDAS(){ const D=contDados(); if(!confirm(`Lançar o DAS de ${D.
 function contMEIConfig(){ const C=S.config; const a=prompt('Mês e ano de abertura do CNPJ (ex: 2026-03). Deixe vazio se abriu antes deste ano:',C.cnpjAbertura||''); if(a===null) return; if(a&&!/^\d{4}-\d{2}$/.test(a.trim())) return toast('Use o formato ano-mês, ex: 2026-03');
   const l=prompt('Limite anual do MEI (R$):',String(C.limiteMEI||LIMITE_MEI_PADRAO)); if(l===null) return; const d=prompt('Valor do DAS mensal (R$):',String(C.dasValor||DAS_PADRAO).replace('.',',')); if(d===null) return;
   C.cnpjAbertura=a.trim(); C.limiteMEI=num(l)||LIMITE_MEI_PADRAO; C.dasValor=num(d)||DAS_PADRAO; save('config'); render(); }
-function contCopiar(){ const D=contDados(); const L=[];
+function contRelatorio(){ const D=contDados(); const L=[];
   L.push(`Use os agentes cash-flow-manager, financial-analyst e tax-advisor. Analise o fluxo de caixa, a saúde financeira e os impostos da minha loja (${S.config.loja}, MEI, Paraíso do Tocantins-TO) e me diga riscos de liquidez e o que fazer.`,'');
   L.push(`Data: ${new Date().toLocaleDateString('pt-BR')}`,`Saldo atual (gaveta+banco): ${fmt(D.saldo)}${D.saldoData?' (informado em '+dtbr(D.saldoData)+')':' (não informado)'}`);
   L.push(`Últimos ${D.dias} dias: faturamento ${fmt(D.r.fat)}, custo mercadoria ${fmt(D.r.custo)}, taxas ${fmt(D.r.taxas)}, despesas ${fmt(D.r.desp)}, lucro líquido ${fmt(D.r.liq)}, ${D.r.n} vendas, ticket ${fmt(D.r.ticket)}, margem bruta ${(D.margem*100).toFixed(1)}%`);
@@ -1321,7 +1375,8 @@ function contCopiar(){ const D=contDados(); const L=[];
   L.push(`Estoque a custo: ${fmt(D.vEst)} (dura ~${Math.round(D.diasEst)} dias). Parados 30+ dias: ${fmt(sum(D.parados,'v'))} em ${D.parados.length} produtos`);
   { const R=anDRE(), T=anTributos(D); L.push('',`DRE mês da loja: receita ${fmt(R.c.fat)}, CMV ${fmt(R.c.custo)}, taxas ${fmt(R.c.taxas)}, lucro bruto ${fmt(R.c.bruto)}, despesas ${fmt(R.c.desp)}, lucro líquido ${fmt(R.c.liq)} (mês anterior: receita ${fmt(R.p.fat)}, lucro líquido ${fmt(R.p.liq)})`); anSemaforo(D,R).forEach(x=>L.push(`${x[0]} ${x[1]}: ${x[2]}`)); L.push(`Impostos/ano: MEI ${fmt(T.mei)} × ME total ${fmt(T.meTotal)} (Simples Anexo I ${fmt(T.sim.imp)} + INSS pró-labore ${fmt(T.inssPro)}) (efetiva ${(T.sim.ef*100).toFixed(2)}%)`); }
   L.push(`MEI ${D.ano}: faturado ${fmt(D.fatAno)} de ${fmt(D.limite)} (${(D.fatAno/D.limite*100).toFixed(1)}%), projeção do ano ${fmt(D.projAno)}`);
-  const txt=L.join('\n'); (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Relatório copiado! Cole no chat do Claude',3000)).catch(()=>{ modal(`<h3>Relatório</h3><textarea style="width:100%;height:60vh">${esc(txt)}</textarea><button class="btn big" onclick="closeModal()">Fechar</button>`); }); }
+  return L.join('\n'); }
+function contCopiar(){ const txt=contRelatorio(); (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Relatório copiado! Cole no chat do Claude',3000)).catch(()=>{ modal(`<h3>Relatório</h3><textarea style="width:100%;height:60vh">${esc(txt)}</textarea><button class="btn big" onclick="closeModal()">Fechar</button>`); }); }
 
 function modal(h){ $('#mBody').innerHTML=h; $('#modal').hidden=false; }
 function closeModal(){ $('#modal').hidden=true; $('#mBody').innerHTML=''; }
