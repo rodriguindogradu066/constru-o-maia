@@ -82,6 +82,20 @@
     "2026-12-21-papel-2"
    ],
    "vendas": []
+  },
+  {
+   "id": "2026-12-21-tira-teste-das",
+   "dia": "2026-12-21",
+   "refazerCaixa": true,
+   "obs": "Corrigido em 22/12: removida a despesa de teste 'taxa mei' (R$ 82,05).",
+   "removerDespesas": [
+    {
+     "data": "2026-12-21",
+     "descricao": "taxa mei",
+     "valor": 82.05
+    }
+   ],
+   "vendas": []
   }
  ]
 }
