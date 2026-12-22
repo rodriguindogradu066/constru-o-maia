@@ -1169,7 +1169,8 @@ function caixaAbrir(ds){ ds=ds||dstr(new Date()); const D=caixaDados(ds); const 
   <h4 style="margin:12px 0 6px">📦 O que vendeu hoje (${D.itens.length} produtos)</h4><div class="card list">${D.itens.length?D.itens.map(r=>`<div class="it" style="cursor:default"><div class="grow"><div class="nm">${esc(r.nome)}</div><div class="mu">${fmt(r.t)} · lucro ${fmt(r.l)}</div></div><b>${nq(r.q)} <span class="mu" style="font-size:12px">${esc(r.un)}</span></b></div>`).join(''):'<div class="empty">Nenhuma venda neste dia</div>'}</div>
   ${D.desp.length?`<h4 style="margin:12px 0 6px">🧾 Despesas do dia</h4><div class="card list">${D.desp.map(d=>`<div class="it" style="cursor:default"><div class="grow">${esc(d.descricao||'')}<div class="mu">${esc(d.categoria||'')}</div></div><b class="neg">-${fmt(d.valor)}</b></div>`).join('')}</div>`:''}
   <button class="btn big green" style="width:100%;margin-top:12px" onclick="caixaFechar('${ds}')">${cx?'🔄 Atualizar fechamento':'🔒 Fechar caixa do dia'}</button>
-  <div class="row" style="gap:8px;margin-top:8px"><button class="btn light" style="flex:1" onclick="caixaWpp('${ds}')">📲 Enviar resumo</button><button class="btn light" style="flex:1" onclick="caixaImprimir('${ds}')">🖨️ Imprimir / PDF</button></div>
+  <button class="btn big" style="width:100%;margin-top:8px;background:#25D366;color:#fff" onclick="caixaEnviarPdf('${ds}')">📄 Mandar PDF no WhatsApp</button>
+  <div class="row" style="gap:8px;margin-top:8px"><button class="btn light" style="flex:1" onclick="caixaWpp('${ds}')">📲 Resumo em texto</button><button class="btn light" style="flex:1" onclick="caixaImprimir('${ds}')">🖨️ Imprimir / PDF</button></div>
   <button class="btn light" style="width:100%;margin-top:8px" onclick="closeModal()">Fechar janela</button></div>`);
   caixaCalc._d=D; caixaCalc(); }
 function caixaCalc(){ const D=caixaCalc._d; if(!D||!$('#cx_fundo')) return; const esp=r2(num($('#cx_fundo').value)+D.dinVendas+D.dinRec-num($('#cx_ret').value));
@@ -1189,6 +1190,37 @@ function caixaTxt(ds){ const D=caixaDados(ds), cx=caixaDoDia(ds); const nq=q=>St
   if(cx&&cx.contado!=null) t+=`\n💵 Gaveta: esperado ${fmt(cx.esperado)} · contado ${fmt(cx.contado)} · ${Math.abs(cx.diferenca)<0.01?'bateu ✅':(cx.diferenca>0?'sobrou '+fmt(cx.diferenca):'faltou '+fmt(-cx.diferenca))}\n`;
   if(D.itens.length){ t+=`\n📦 *Vendidos:*\n`; D.itens.forEach(r=>t+=`• ${nq(r.q)} ${r.un} — ${r.nome} (${fmt(r.t)})\n`); }
   if(cx&&cx.obs) t+=`\nObs: ${cx.obs}`; return t; }
+async function caixaPdfBlob(ds){ await loadScript(LIB_JSPDF); await loadScript(LIB_AT);
+  const D=caixaDados(ds), cx=caixaDoDia(ds); const {jsPDF}=window.jspdf; const d=new jsPDF({unit:'mm',format:'a4'}); const W=210;
+  const t=s=>String(s).replace(/[\u2013\u2014\u2212]/g,'-').replace(/[\u201C\u201D]/g,'"').replace(/[\u2018\u2019]/g,"'").replace(/[^\x00-\xFF\u2022]/g,'');
+  const nq=q=>String(Math.round(q*100)/100).replace('.',',');
+  d.setFillColor(36,38,41); d.rect(0,0,W,24,'F'); d.setFillColor(240,120,25); d.rect(0,24,W,1.4,'F');
+  d.setFont('helvetica','bold'); d.setFontSize(15); d.setTextColor(255,255,255); d.text('MAIA',10,12); d.setTextColor(240,120,25); d.text(t(' PISCINA E CONSTRUÇÃO'),10+d.getTextWidth('MAIA'),12);
+  d.setTextColor(255,255,255); d.setFontSize(13); d.text('Fechamento de caixa',W-10,12,{align:'right'});
+  d.setFont('helvetica','normal'); d.setFontSize(9); d.setTextColor(210,210,210);
+  d.text(t(new Date(ds+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})+(cx?' · fechado às '+new Date(cx.fechadoEm).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'')),10,19.5);
+  const K=[['Faturamento',fmt(D.fat)],['Lucro do dia',fmt(D.liq)],['Vendas',String(D.vs.length)],['Ticket médio',fmt(D.vs.length?D.fat/D.vs.length:0)]]; const kw=(W-20-9)/4;
+  K.forEach(([a,b],i)=>{ const x=10+i*(kw+3); d.setDrawColor(240,120,25); d.setLineWidth(.4); d.roundedRect(x,30,kw,17,2,2,'S'); d.setFontSize(8.5); d.setTextColor(90); d.text(t(a),x+kw/2,36,{align:'center'});
+    d.setFont('helvetica','bold'); d.setFontSize(12.5); if(i===1) d.setTextColor(...(D.liq>=0?[30,123,69]:[192,57,43])); else d.setTextColor(30); d.text(t(b),x+kw/2,43.5,{align:'center'}); d.setFont('helvetica','normal'); });
+  const sec=(y,txt)=>{ d.setFont('helvetica','bold'); d.setFontSize(11); d.setTextColor(36,38,41); d.text(t(txt),10,y); d.setFont('helvetica','normal'); return y+2; };
+  const tab={theme:'plain',styles:{fontSize:9.5,cellPadding:2,textColor:[30,30,30],lineColor:[225,225,225],lineWidth:{bottom:.2}},columnStyles:{1:{halign:'right'}},margin:{left:10,right:10}};
+  const pag=PAGS.map(p=>[p,fmt(D.porPag[p]||0)]); if(D.taxas) pag.push(['Taxas da maquininha','-'+fmt(D.taxas)]); if(D.recs.length) pag.push(['Fiado recebido',fmt(sum(D.recs,'valor'))]); if(D.dsp) pag.push(['Despesas do dia','-'+fmt(D.dsp)]);
+  let y=sec(56,'Por forma de pagamento'); d.autoTable({...tab,startY:y,body:pag.map(r=>r.map(t)),didParseCell:h=>{ if(h.column.index===1&&String(h.cell.raw).startsWith('-')) h.cell.styles.textColor=[192,57,43]; }});
+  y=d.lastAutoTable.finalY+7;
+  if(cx&&cx.contado!=null){ y=sec(y,'Conferência da gaveta'); const g=[['Troco inicial',fmt(cx.fundo)],['+ Vendas em dinheiro',fmt(D.dinVendas)]]; if(D.dinRec) g.push(['+ Fiado recebido em dinheiro',fmt(D.dinRec)]); if(cx.retiradas) g.push(['- Retiradas',fmt(cx.retiradas)]);
+    g.push(['Deveria ter',fmt(cx.esperado)],['Contado',fmt(cx.contado)],['Diferença',(cx.diferenca>0?'+':'')+fmt(cx.diferenca)]);
+    d.autoTable({...tab,startY:y,body:g.map(r=>r.map(t)),didParseCell:h=>{ if(h.row.index>=g.length-3&&h.row.index!==g.length-2) h.cell.styles.fontStyle='bold'; if(h.row.index===g.length-1&&h.column.index===1) h.cell.styles.textColor=Math.abs(cx.diferenca)<0.01?[30,123,69]:cx.diferenca<0?[192,57,43]:[46,134,193]; }});
+    y=d.lastAutoTable.finalY+7; }
+  y=sec(y,'Produtos vendidos'); d.autoTable({startY:y,head:[['Produto','Qtd','Total','Lucro']],body:D.itens.length?D.itens.map(r=>[t(r.nome),nq(r.q)+' '+t(r.un),fmt(r.t),fmt(r.l)]):[['Nenhuma venda','','','']],
+    theme:'striped',headStyles:{fillColor:[240,120,25],textColor:255,fontStyle:'bold'},styles:{fontSize:9.5,cellPadding:2,textColor:[30,30,30]},alternateRowStyles:{fillColor:[250,246,242]},
+    columnStyles:{1:{halign:'right',cellWidth:20},2:{halign:'right',cellWidth:28},3:{halign:'right',cellWidth:28}},margin:{left:10,right:10},didParseCell:h=>{ if(h.section==='head'&&h.column.index>0) h.cell.styles.halign='right'; }});
+  if(cx&&cx.obs){ y=d.lastAutoTable.finalY+7; d.setFontSize(9.5); d.setTextColor(60); d.text(d.splitTextToSize(t('Obs: '+cx.obs),W-20),10,y); }
+  const n=d.getNumberOfPages(); for(let i=1;i<=n;i++){ d.setPage(i); d.setFontSize(8); d.setTextColor(150); d.text(t(S.config.loja+' — fechamento de caixa'),10,290); d.text(`pág. ${i}/${n}`,W-10,290,{align:'right'}); }
+  return d.output('blob'); }
+async function caixaEnviarPdf(ds){ toast('Gerando PDF…'); let blob; try{ blob=await caixaPdfBlob(ds); }catch(e){ console.error(e); return toast('Precisa de internet na 1ª vez para gerar o PDF'); }
+  const nome=`Caixa-${dbr(ds).replace(/\//g,'-')}-Maia.pdf`; const file=new File([blob],nome,{type:'application/pdf'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file],title:'Caixa '+dbr(ds),text:caixaTxt(ds).split('\n\n').slice(0,2).join('\n\n')}); return; }catch(e){ if(e.name==='AbortError') return; } }
+  baixarArquivo(nome,blob,'application/pdf'); toast('PDF baixado — anexe no WhatsApp',3500); }
 function caixaWpp(ds){ window.open(waLink('',caixaTxt(ds)),'_blank'); }
 function caixaImprimir(ds){ const D=caixaDados(ds), cx=caixaDoDia(ds); const nq=q=>String(Math.round(q*100)/100).replace('.',',');
   const w=window.open('','_blank'); if(!w) return toast('Permita pop-ups para imprimir');
