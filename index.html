@@ -259,7 +259,7 @@ async function nuvemIniciar(){
     NCOLS.forEach(c=>N.unsub.push(N.f.ouvirCol(c,(arr,pend)=>{
       const o=ORDEM[c]; if(o) arr.sort((a,b)=>String(a[o]).localeCompare(String(b[o])));
       S[c]=arr; N.cache[c]=new Map(arr.map(x=>[String(x.id),JSON.stringify(x)])); DB.set(c,arr);
-      if(!N.ok&&++chegou>=NCOLS.length){ N.ok=true; N.estado='ok'; checarEntradas(); aplicarFotosRepo(); render(); }
+      if(!N.ok&&++chegou>=NCOLS.length){ N.ok=true; N.estado='ok'; checarEntradas(); checarVendasPapel(); aplicarFotosRepo(); render(); }
       else if(N.ok&&!pend) nuvemRender();
     },e=>{ if(/permission/.test(e.code||'')){ N.estado='negado'; N.erro=(e.code||'')+' ('+c+')'; render(); } })));
     N.unsub.push(N.f.ouvirConfig((d,pend)=>{ if(d){ S.config={...S.config,...d}; DB.set('config',S.config); if(N.ok&&!pend) nuvemRender(); } }));
@@ -719,6 +719,29 @@ function entradaEstoque(id){ const p=prod(id);
 function doEntrada(id){ const p=prod(id), q=num($('#en_q').value), c=num($('#en_c').value); if(q<=0) return toast('Quantidade inválida');
   if(c>0){ const cr=custoReal(c,p.icms,p.frete); p.custoCompra=c; p.custo = $('#en_med').checked && +p.estoque>0 ? r2((p.estoque*p.custo+q*cr)/(+p.estoque+q)) : cr; }
   p.estoque=r2(+p.estoque+q); save('produtos'); closeModal(); toast('Estoque atualizado: '+p.estoque); render(); }
+
+/* ================= VENDAS ANOTADAS NO PAPEL (vendas-lancar.json) ================= */
+async function checarVendasPapel(){ try{ const r=await fetch('vendas-lancar.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok) return; const j=await r.json();
+  const feitas=S.config.vendasPapelAplicadas||[]; const pend=(j.lotes||[]).filter(l=>!feitas.includes(l.id)); if(!pend.length) return;
+  let n=0, tot=0; const faltou=[];
+  pend.forEach(l=>{ const a=new Date(l.dia+'T00:00:00'), b=new Date(a.getTime()+864e5);
+    const doDia=()=>S.vendas.filter(v=>{const d=new Date(v.data);return d>=a&&d<b&&v.status!=='cancelada';});
+    (l.vendas||[]).forEach((x,k)=>{ const imp=l.id+'-'+k; if(S.vendas.some(v=>v.importId===imp)) return;
+      if(x.pularSeJaTem!=null&&doDia().some(v=>Math.abs(v.total-x.pularSeJaTem)<0.005&&v.pagamento===x.pagamento)) return;
+      const itens=x.itens.map(i=>{ const p=entAchar(i.codigo,i.nome)||S.produtos.find(p=>norm(p.nome).includes(norm(i.nome))); if(!p) faltou.push(i.nome);
+        return {pid:p?p.id:null,nome:p?p.nome:i.nome,codigo:p?.codigo||'',qtd:+i.qtd,preco:+i.preco,precoCheio:+i.preco,custo:p?(+p.custo||0):0,desc:false}; });
+      const sub=r2(sum(itens,i=>i.preco*i.qtd)), dx=r2(+x.desconto||0), ac=r2(+x.acrescimo||0), total=r2(sub-dx+ac);
+      const custoTotal=r2(sum(itens,i=>i.custo*i.qtd)), taxaPct=ehCartao(x.pagamento)?(+x.taxaPct||0):0, taxaValor=r2(total*taxaPct/100);
+      const v={id:uid(),num:(S.vendas.reduce((m,y)=>Math.max(m,y.num||0),0)+1),data:new Date(l.dia+'T'+(x.hora||'12:00')+':00-03:00').toISOString(),itens,subtotal:sub,descontoExtra:dx,acrescimo:ac,total,custoTotal,taxaPct,taxaValor,lucro:r2(total-custoTotal-taxaValor),pagamento:x.pagamento,recebido:total,troco:0,clienteId:'',clienteNome:x.cliente||'',status:'ok',importId:imp,obs:'Anotada no papel'};
+      S.vendas.push(v); itens.forEach(i=>{ const p=i.pid&&prod(i.pid); if(p) p.estoque=r2(+p.estoque-i.qtd); }); n++; tot+=total; });
+    if(l.fecharCaixa&&!caixaDoDia(l.dia)){ const D=caixaDados(l.dia); const fundo=+S.config.fundoTroco||0;
+      S.caixas=(S.caixas||[]); S.caixas.push({id:'cx-'+l.dia,data:l.dia,fechadoEm:new Date().toISOString(),faturamento:r2(D.fat),custo:r2(D.custo),taxas:r2(D.taxas),despesas:r2(D.dsp),lucroBruto:r2(D.bruto),lucro:r2(D.liq),nVendas:D.vs.length,nCanceladas:D.canc.length,
+        porPagamento:Object.fromEntries(Object.entries(D.porPag).map(([k,v])=>[k,r2(v)])),fiadoRecebido:r2(sum(D.recs,'valor')),fundo:r2(fundo),retiradas:0,esperado:r2(fundo+D.dinVendas+D.dinRec),contado:null,diferenca:null,obs:l.obs||'',
+        itens:D.itens.map(r=>({nome:r.nome,qtd:r2(r.q),un:r.un,total:r2(r.t),lucro:r2(r.l)}))}); }
+    (S.config.vendasPapelAplicadas??=[]).push(l.id); });
+  save('vendas','produtos','caixas','config');
+  toast(`🧾 ${n} venda(s) do papel lançada(s): ${fmt(tot)}${faltou.length?' · ⚠️ não achei: '+faltou.join(', '):''} — caixa fechado`,7000); render();
+}catch(e){ console.log(e); } }
 
 /* ================= ENTRADA DE MERCADORIA ================= */
 let ENT_PEND=[];

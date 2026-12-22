@@ -1,0 +1,23 @@
+{
+ "_leia": "Vendas anotadas no papel e lancadas depois. Cada lote entra uma vez so (id). fecharCaixa fecha o dia se ainda nao foi fechado.",
+ "lotes": [
+  {
+   "id": "2026-12-21-papel",
+   "dia": "2026-12-21",
+   "fecharCaixa": true,
+   "obs": "Vendas anotadas no papel (computador nao ligou) e lancadas pelo Claude em 22/12.",
+   "vendas": [
+    {"hora":"07:07","pagamento":"Pix","cliente":"Roberto Maia","pularSeJaTem":17.90,
+     "itens":[{"nome":"Elevador de pH pH+ Mais líquido Genco 1L","qtd":1,"preco":17.90}]},
+    {"hora":"10:00","pagamento":"Pix","acrescimo":0.10,
+     "itens":[{"nome":"Pastilha 3 em 1 múltipla ação T-200 200g Genco","qtd":1,"preco":9.90}]},
+    {"hora":"14:00","pagamento":"Crédito","taxaPct":6.29,"acrescimo":1.00,
+     "itens":[{"nome":"Cloro multiação Hidroazul balde 10kg","qtd":1,"preco":199.00}]},
+    {"hora":"16:00","pagamento":"Crédito","taxaPct":2.98,"desconto":1.00,
+     "itens":[{"nome":"Barrilha Hidroazul 2kg","qtd":1,"preco":37.90},
+              {"nome":"Estojo de teste Cl/pH (etiqueta) Herbinject","qtd":1,"preco":34.90},
+              {"nome":"Redutor de pH e alcalinidade Genco 1L","qtd":1,"preco":23.00}]}
+   ]
+  }
+ ]
+}
